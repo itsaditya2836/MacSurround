@@ -1,6 +1,8 @@
 #!/bin/zsh
 # Builds MacSurround for Apple silicon and Intel, and puts it in
-# Installer/MacSurround <version>.dmg. Needs Xcode, nothing else.
+# Installer/MacSurround.dmg. Needs Xcode, nothing else.
+# The file has the same name in every version, so the download link in README.md always gets the newest release.
+# The version is in the name of the opened disk, and in the app.
 set -euo pipefail
 cd "${0:A:h}/.."
 
@@ -68,13 +70,11 @@ with open(sys.argv[1], 'wb') as file:
 PY
 
 echo "Making the DMG…"
-dmg="MacSurround $version.dmg"
-hdiutil create -quiet -volname MacSurround -srcfolder "$work/disk" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$work/$dmg"
+dmg="MacSurround.dmg"
+hdiutil create -quiet -volname "MacSurround $version" -srcfolder "$work/disk" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$work/$dmg"
 hdiutil verify -quiet "$work/$dmg"
 
-# Only the newest one is kept.
 mkdir -p Installer
-rm -f Installer/MacSurround\ *.dmg(N)
 cp "$work/$dmg" Installer/
-echo "Installer/$dmg"
+echo "Installer/$dmg, version $version"
 shasum -a 256 "Installer/$dmg"

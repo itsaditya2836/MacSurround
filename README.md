@@ -6,6 +6,11 @@
 
 <p align="center">Turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.</p>
 
+<p align="center">
+  <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg"><b>Download for Mac</b></a><br>
+  <sub>macOS 15 or later. The first launch needs <a href="#install-on-a-mac">an extra step</a>.</sub>
+</p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/main-dark.png">
   <img src="docs/main-light.png" alt="The main window: a map of the room with four Macs and a Bluetooth speaker around the listener, and their volumes on the right">
@@ -48,7 +53,7 @@ One Mac is enough if you add a Bluetooth or wired speaker to it.
 
 ## Download
 
-- **Mac:** downloads will appear on this repository's Releases page. There is no release yet.
+- **Mac:** [MacSurround.dmg](https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg), always the newest version.
 - **Windows:** a version is in development.
 
 ## Install on a Mac
