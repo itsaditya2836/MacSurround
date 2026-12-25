@@ -23,13 +23,27 @@ final class SpeakerEngine: ObservableObject {
 
     let name = Host.current().localizedName ?? "Mac"
     let pairings: Pairings
+    let outputs: Outputs
+    /// A second output that plays along, such as a Bluetooth speaker beside this Mac.
+    @Published var also: Outputs.Chosen? {
+        didSet {
+            guard also != oldValue else { return }
+            UserDefaults.standard.set(also.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.alsoKey)
+            outputsChanged()
+        }
+    }
+    private static let alsoKey = "alsoOutput"
 
     private let network = DispatchQueue(label: "network", qos: .userInteractive)
     private let player = Player()
     private let clock = ClockEstimator()
     private var output: SpeakerOutput?
+    private let secondPlayer = Player()
+    private var secondOutput: SpeakerOutput?
+    private var retrying = false
+    private var outputProblem: String?
     private var listener: NWListener?
-    private var watcher: OutputWatcher?
+    private var watcher: AnyCancellable?
     private var activity: NSObjectProtocol?
 
     /// One Mac, or anything else on the network, talking to this one.
@@ -60,9 +74,16 @@ final class SpeakerEngine: ObservableObject {
     /// The address of the Mac that was told to wait, while the window says so.
     private var waiting: (host: String, id: DeviceID, until: Int64)?
     private var ticks = 0
+    /// The slower output's, for the Mac that is playing.
+    private var latencyUs: UInt32 = 0
     private var timer: DispatchSourceTimer?
 
-    init(pairings: Pairings = .shared) { self.pairings = pairings }
+    init(pairings: Pairings = .shared, outputs: Outputs = .shared) {
+        self.pairings = pairings
+        self.outputs = outputs
+        also = UserDefaults.standard.data(forKey: Self.alsoKey).flatMap { try? JSONDecoder().decode(Outputs.Chosen.self, from: $0) }
+        watcher = outputs.changed.sink { [weak self] in self?.outputsChanged() }
+    }
 
     func start() {
         guard !running else { return }
@@ -81,7 +102,7 @@ final class SpeakerEngine: ObservableObject {
                     break
                 }
             }
-            try startOutput()
+            try applyOutputs()
             listener.start(queue: network)
             self.listener = listener
         } catch {
@@ -90,12 +111,9 @@ final class SpeakerEngine: ObservableObject {
             return
         }
         running = true
+        retryOutputs()
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled, .latencyCritical], reason: "Acting as a speaker")
-        watcher = OutputWatcher { [weak self] in
-            guard let self, self.running else { return }
-            do { try self.startOutput() } catch { self.message = error.localizedDescription }
-        }
         let timer = DispatchSource.makeTimerSource(queue: network)
         timer.schedule(deadline: .now(), repeating: .milliseconds(100), leeway: .milliseconds(5))
         timer.setEventHandler { [weak self] in self?.tick() }
@@ -106,11 +124,12 @@ final class SpeakerEngine: ObservableObject {
     func stop() {
         timer?.cancel()
         timer = nil
-        watcher = nil
         listener?.cancel()
         listener = nil
         output?.stop()
         output = nil
+        secondOutput?.stop()
+        secondOutput = nil
         network.sync {
             endPairing(.refused)
             drop()
@@ -153,12 +172,57 @@ final class SpeakerEngine: ObservableObject {
         }
     }
 
-    private func startOutput() throws {
-        output?.stop()
+    private func outputsChanged() {
+        objectWillChange.send()
+        guard running else { return }
+        do {
+            try applyOutputs()
+            if message == outputProblem { message = nil }
+            outputProblem = nil
+        } catch {
+            outputProblem = error.localizedDescription
+            message = outputProblem
+        }
+        retryOutputs()
+    }
+
+    /// An output that has just connected may need a moment.
+    private func retryOutputs() {
+        guard output == nil || (second != nil && secondOutput == nil), !retrying else { return }
+        retrying = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.retrying = false
+            self?.outputsChanged()
+        }
+    }
+
+    /// The second output, unless it is the one this Mac plays through anyway.
+    private var second: Outputs.Device? { also.flatMap { outputs.device($0.uid) }.flatMap { $0.uid == outputs.own()?.uid ? nil : $0 } }
+
+    /// Opens what should be playing, and leaves alone what already is.
+    private func applyOutputs() throws {
+        guard let device = outputs.own() else { throw AppError("This Mac has no sound output.") }
+        // Closed first, so the two never share an output, not even for a moment.
+        if let second, secondOutput?.fits(second) == true {} else {
+            secondOutput?.stop()
+            secondOutput = nil
+        }
+        if output?.fits(device) != true {
+            output?.stop()
+            output = nil
+            output = try open(device, player)
+        }
+        let latency = UInt32(max(device.totalMs, second?.totalMs ?? 0) * 1000)
+        network.async { self.latencyUs = latency }
+        // This Mac's own output matters more, so it carries on without the second one.
+        if let second, secondOutput == nil { secondOutput = try? open(second, secondPlayer) }
+    }
+
+    private func open(_ device: Outputs.Device, _ player: Player) throws -> SpeakerOutput {
         let clock = self.clock
-        let output = SpeakerOutput(player: player, toSourceTime: { t in clock.offset(atLocal: t).map { t + $0 } })
+        let output = SpeakerOutput(player: player, device: device, toSourceTime: { t in clock.offset(atLocal: t).map { t + $0 } })
         try output.start()
-        self.output = output
+        return output
     }
 
     // MARK: On `network`
@@ -187,6 +251,7 @@ final class SpeakerEngine: ObservableObject {
         source = nil
         clock.reset()
         player.reset()
+        secondPlayer.reset()
     }
 
     private func showStopped() {
@@ -212,7 +277,10 @@ final class SpeakerEngine: ObservableObject {
         guard let packet = guest.channel?.unwrap(data) else { return }
         guest.lastHeard = t4
         switch packet {
-        case .audio(let block): player.insert(block)
+        case .audio(let block):
+            player.insert(block)
+            // Costs nothing to keep ready, and then a second output can start at once.
+            secondPlayer.insert(block)
         case .pong(let t1, let t2, let t3): clock.add(t1: t1, t2: t2, t3: t3, t4: t4)
         case .bye:
             drop()
@@ -351,6 +419,7 @@ final class SpeakerEngine: ObservableObject {
         if ticks % 5 == 0 {
             let s = player.stats(roundTripMs: clock.roundTripMs)
             source.send(channel.wrap(.stats(s)))
+            source.send(channel.wrap(.output(latencyUs: latencyUs)))
             DispatchQueue.main.async {
                 guard self.running else { return }
                 self.stats = s

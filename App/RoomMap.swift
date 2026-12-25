@@ -74,16 +74,16 @@ struct RoomMap: View {
                 .position(seat)
                 .gesture(move(layout, .seat) { engine.room.seat = $0 })
             ForEach(Array(zip(engine.room.speakers, outputs.dropFirst())), id: \.0.id) { speaker, output in
-                token(speaker.name, name: speaker.name, output, layout)
-                    .onDeleteCommand { remove(speaker.name) }
-                    .opacity(leaving == speaker.name ? 0.35 : 1)
+                token(speaker.id, name: speaker.name, symbol: speaker.symbol, output, layout)
+                    .onDeleteCommand { remove(speaker.id) }
+                    .opacity(leaving == speaker.id ? 0.35 : 1)
                     .position(layout.point(speaker.place))
-                    .gesture(drag(speaker.name, layout))
-                    .onTapGesture { choose(speaker.name) }
-                    .accessibilityAction(named: "Remove from room") { remove(speaker.name) }
-                    .contextMenu { Button("Remove from Room") { remove(speaker.name) } }
+                    .gesture(drag(speaker.id, layout))
+                    .onTapGesture { choose(speaker.id) }
+                    .accessibilityAction(named: "Remove from room") { remove(speaker.id) }
+                    .contextMenu { Button("Remove from Room") { remove(speaker.id) } }
             }
-            token("", name: "This Mac", outputs[0], layout)
+            token("", name: "This Mac", symbol: "laptopcomputer", outputs[0], layout)
                 .position(layout.point(engine.room.source.place))
                 .gesture(move(layout, .mac("")) {
                     selected = ""
@@ -101,17 +101,17 @@ struct RoomMap: View {
             hadFocus = true
         }
         .dropDestination(for: String.self) { names, location in
-            // Text dragged in from elsewhere is ignored: only Macs found on the network can be added.
-            guard let name = names.first, engine.nearby.contains(name), !layout.isOutside(location) else { return false }
+            // Text dragged in from elsewhere is ignored: only what is listed under "Nearby" can be added.
+            guard let name = names.first, engine.nearby.contains(name) || engine.nearbyOutputs.contains(where: { $0.id == name }), !layout.isOutside(location) else { return false }
             engine.add(name, at: layout.dropped(location)) { selected = name }
             return true
         }
     }
 
-    private func token(_ id: String, name: String, _ output: Room.Output, _ layout: Layout) -> some View {
+    private func token(_ id: String, name: String, symbol: String, _ output: Room.Output, _ layout: Layout) -> some View {
         let offline = !id.isEmpty && engine.isOffline(id)
         let problem = id.isEmpty ? nil : engine.obstacle(id).map { $0 == .needsPairing ? "Needs pairing" : "Needs an update" }
-        return MacToken(name: name, detail: problem ?? (offline ? "Offline" : output.role.rawValue), offline: offline || problem != nil, selected: selected == id)
+        return MacToken(name: name, symbol: symbol, detail: problem ?? (offline ? "Offline" : output.role.rawValue), offline: offline || problem != nil, selected: selected == id)
             .accessibilityAction { choose(id) }
             .focusable()
             .focused($focus, equals: .mac(id))
@@ -164,7 +164,7 @@ struct RoomMap: View {
 
     private func chosen(_ outputs: [Room.Output]) -> (Place, Room.Output)? {
         if selected == "" { return (engine.room.source.place, outputs[0]) }
-        guard let i = engine.room.speakers.firstIndex(where: { $0.name == selected }) else { return nil }
+        guard let i = engine.room.speakers.firstIndex(where: { $0.id == selected }) else { return nil }
         return (engine.room.speakers[i].place, outputs[i + 1])
     }
 
@@ -221,7 +221,7 @@ struct RoomMap: View {
         case .seat: engine.room.seat = moved(engine.room.seat)
         case .mac(""): engine.room.source.place = moved(engine.room.source.place)
         case .mac(let name):
-            if let i = engine.room.speakers.firstIndex(where: { $0.name == name }) {
+            if let i = engine.room.speakers.firstIndex(where: { $0.id == name }) {
                 engine.room.speakers[i].place = moved(engine.room.speakers[i].place)
             }
         }
@@ -240,7 +240,7 @@ struct RoomMap: View {
             .onChanged { value in
                 choose(name)
                 leaving = layout.isOutside(value.location) ? name : nil
-                if let i = engine.room.speakers.firstIndex(where: { $0.name == name }) {
+                if let i = engine.room.speakers.firstIndex(where: { $0.id == name }) {
                     engine.room.speakers[i].place = layout.dropped(value.location)
                 }
             }
@@ -253,6 +253,7 @@ struct RoomMap: View {
 
 private struct MacToken: View {
     let name: String
+    let symbol: String
     /// Its position, or "Offline".
     let detail: String
     let offline: Bool
@@ -260,7 +261,7 @@ private struct MacToken: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Image(systemName: "laptopcomputer")
+            Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: 36, weight: .light))
                 .foregroundStyle(offline ? AnyShapeStyle(.secondary) : selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))

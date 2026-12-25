@@ -31,15 +31,15 @@ struct SourceView: View {
                 Spacer(minLength: 0)
                 if engine.running { LevelIndicator(meter: engine.meter).frame(width: 72) }
                 HStack(spacing: 12) {
-                    Text("All Macs").fontWeight(.medium).fixedSize()
-                    Slider(value: $engine.room.master, in: 0...1) { Text("All Macs volume") }
+                    Text("All \(engine.noun)s").fontWeight(.medium).fixedSize()
+                    Slider(value: $engine.room.master, in: 0...1) { Text("All \(engine.noun)s volume") }
                         .labelsHidden()
                         .frame(minWidth: 70, maxWidth: 130)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
                 .glassCapsule()
-                .help("Turns every Mac up or down together")
+                .help("Turns every \(engine.noun) up or down together")
             }
             .glassGroup()
         }
@@ -86,26 +86,26 @@ extension SourceEngine {
     var statusTitle: String {
         if running {
             if hearsNothing { return "No sound yet" }
-            let macs = 1 + room.speakers.filter { isConnected($0.name) }.count
-            return macs == 1 ? "Playing on this Mac only" : "Playing on \(macs) Macs"
+            let macs = 1 + room.speakers.filter { isConnected($0.id) }.count
+            return macs == 1 ? "Playing on this Mac only" : "Playing on \(macs) \(noun)s"
         }
-        if room.speakers.isEmpty { return "Add a Mac to begin" }
-        let macs = 1 + room.speakers.filter { !isOffline($0.name) && obstacle($0.name) == nil }.count
-        return macs == 1 ? "Ready on this Mac only" : "Ready on \(macs) Macs"
+        if room.speakers.isEmpty { return "Add a speaker to begin" }
+        let macs = 1 + room.speakers.filter { !isOffline($0.id) && obstacle($0.id) == nil }.count
+        return macs == 1 ? "Ready on this Mac only" : "Ready on \(macs) \(noun)s"
     }
 
     var statusDetail: String {
         if offline.count == 1 { return "\(offline[0]) is offline" }
-        if offline.count > 1 { return "\(offline.count) Macs are offline" }
-        if let name = room.speakers.first(where: { obstacle($0.name) != nil })?.name {
+        if offline.count > 1 { return "\(offline.count) \(noun)s are offline" }
+        if let name = room.speakers.first(where: { obstacle($0.id) != nil })?.name {
             return obstacle(name) == .thisMacNeedsUpdate ? "Update this Mac to use \(name)" : "\(name) needs \(obstacle(name) == .needsPairing ? "pairing" : "an update")"
         }
         guard running else {
             return room.speakers.isEmpty ? "You can also start with just this one" : "Click Start, then play your movie"
         }
         if hearsNothing { return "Play your movie" }
-        if room.speakers.isEmpty { return "Add another Mac at any time" }
-        if let name = room.speakers.first(where: { !isConnected($0.name) })?.name { return "Connecting to \(name)…" }
-        return inSync ? "All Macs in sync" : "Getting the Macs in step…"
+        if room.speakers.isEmpty { return "Add another speaker at any time" }
+        if let name = room.speakers.first(where: { !isConnected($0.id) })?.name { return "Connecting to \(name)…" }
+        return inSync ? "All \(noun)s in sync" : "Getting the \(noun)s in step…"
     }
 }

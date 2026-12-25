@@ -1,18 +1,23 @@
 import CoreAudio
 import Foundation
 
-/// Plays a `Player` through this Mac's current sound output.
+/// Plays a `Player` through one of this Mac's sound outputs.
 final class SpeakerOutput {
     private let player: Player
     /// Converts this Mac's clock to the source Mac's clock. Nil means "not known yet".
     private let toSourceTime: (Int64) -> Int64?
-    private var device = AudioObjectID(kAudioObjectUnknown)
+    private let device: Outputs.Device
+    /// One number, read by the audio thread while the main thread may replace it.
+    private let latency: UnsafeMutablePointer<Int64>
     private var proc: AudioDeviceIOProcID?
     private let scratch: UnsafeMutablePointer<Float>
     private static let maxFrames = 8_192
 
-    init(player: Player, toSourceTime: @escaping (Int64) -> Int64?) {
+    init(player: Player, device: Outputs.Device, toSourceTime: @escaping (Int64) -> Int64?) {
         self.player = player
+        self.device = device
+        latency = .allocate(capacity: 1)
+        latency.initialize(to: device.latencyNs)
         self.toSourceTime = toSourceTime
         scratch = .allocate(capacity: SpeakerOutput.maxFrames * 2)
         scratch.initialize(repeating: 0, count: SpeakerOutput.maxFrames * 2)
@@ -21,13 +26,19 @@ final class SpeakerOutput {
     deinit {
         stop()
         scratch.deallocate()
+        latency.deallocate()
+    }
+
+    /// Whether this can carry on with the device as it is now. A new latency is taken over at once.
+    func fits(_ now: Outputs.Device) -> Bool {
+        guard now.object == device.object, now.uid == device.uid, now.rate == device.rate else { return false }
+        latency.pointee = now.latencyNs
+        return true
     }
 
     func start() throws {
         stop()
-        let device = try AudioObjectID.defaultOutput()
-        let rate = try device.read(kAudioDevicePropertyNominalSampleRate, initial: Float64(0))
-        let latency = try device.outputLatencyNs()
+        let device = self.device.object, rate = self.device.rate, latency = self.latency
         let player = self.player, toSourceTime = self.toSourceTime, scratch = self.scratch
 
         // Runs on the audio thread, so it must not wait for anything or allocate memory.
@@ -36,7 +47,7 @@ final class SpeakerOutput {
             let buffers = UnsafeMutableAudioBufferListPointer(output)
             guard let first = buffers.first, first.mNumberChannels > 0 else { return }
             let frames = min(Int(first.mDataByteSize) / (4 * Int(first.mNumberChannels)), SpeakerOutput.maxFrames)
-            let heard = Int64(AudioConvertHostTimeToNanos(outputTime.pointee.mHostTime)) + latency
+            let heard = Int64(AudioConvertHostTimeToNanos(outputTime.pointee.mHostTime)) + latency.pointee
             player.render(into: scratch, frames: frames, deviceRate: rate, sourceTime: toSourceTime(heard))
 
             var channel = 0
@@ -51,7 +62,6 @@ final class SpeakerOutput {
                 channel += count
             }
         }, "Opening the sound output")
-        self.device = device
         self.proc = proc
         do {
             try check(AudioDeviceStart(device, proc), "Starting the sound output")
@@ -63,50 +73,9 @@ final class SpeakerOutput {
 
     func stop() {
         if let proc {
-            AudioDeviceStop(device, proc)
-            AudioDeviceDestroyIOProcID(device, proc)
+            AudioDeviceStop(device.object, proc)
+            AudioDeviceDestroyIOProcID(device.object, proc)
         }
         proc = nil
-    }
-}
-
-/// Calls back when the Mac's sound output is switched, or the current output changes its sample rate.
-final class OutputWatcher {
-    private var block: AudioObjectPropertyListenerBlock?
-    private var rateBlock: AudioObjectPropertyListenerBlock?
-    private var device = AudioObjectID(kAudioObjectUnknown)
-
-    init(_ changed: @escaping () -> Void) {
-        rateBlock = { _, _ in changed() }
-        watchRate()
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.watchRate()
-            changed()
-        }
-        self.block = block
-        var where_ = address(kAudioHardwarePropertyDefaultOutputDevice)
-        AudioObjectAddPropertyListenerBlock(.system, &where_, .main, block)
-    }
-
-    private func watchRate() {
-        unwatchRate()
-        guard let rateBlock, let now = try? AudioObjectID.defaultOutput() else { return }
-        var where_ = address(kAudioDevicePropertyNominalSampleRate)
-        AudioObjectAddPropertyListenerBlock(now, &where_, .main, rateBlock)
-        device = now
-    }
-
-    private func unwatchRate() {
-        guard let rateBlock, device != kAudioObjectUnknown else { return }
-        var where_ = address(kAudioDevicePropertyNominalSampleRate)
-        AudioObjectRemovePropertyListenerBlock(device, &where_, .main, rateBlock)
-        device = AudioObjectID(kAudioObjectUnknown)
-    }
-
-    deinit {
-        unwatchRate()
-        guard let block else { return }
-        var where_ = address(kAudioHardwarePropertyDefaultOutputDevice)
-        AudioObjectRemovePropertyListenerBlock(.system, &where_, .main, block)
     }
 }

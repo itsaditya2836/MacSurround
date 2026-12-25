@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The one list of Macs. Choosing a Mac here or on the map opens its settings inside its row.
+/// The one list of Macs and speakers. Choosing one here or on the map opens its settings inside its row.
 struct RoomPanel: View {
     @ObservedObject var engine: SourceEngine
     @Binding var selected: String?
@@ -26,16 +26,16 @@ struct RoomPanel: View {
                     }
                     .id("")
                     ForEach(Array(zip(engine.room.speakers, engine.outputs.dropFirst())), id: \.0.id) { speaker, output in
-                        MacRow(name: speaker.name, output: output, offline: engine.isOffline(speaker.name),
-                               problem: engine.obstacle(speaker.name) == nil ? nil : engine.state(of: speaker.name),
-                               pair: engine.obstacle(speaker.name) == .needsPairing ? { engine.pair(speaker.name) } : nil,
-                               open: open(speaker.name), volume: engine.binding(for: speaker).volume) {
+                        MacRow(name: speaker.name, symbol: speaker.symbol, output: output, offline: engine.isOffline(speaker.id),
+                               problem: engine.obstacle(speaker.id) == nil ? nil : engine.state(of: speaker.id),
+                               pair: engine.obstacle(speaker.id) == .needsPairing ? { engine.pair(speaker.id) } : nil,
+                               open: open(speaker.id), volume: engine.binding(for: speaker).volume) {
                             SpeakerSettings(engine: engine, speaker: engine.binding(for: speaker)) {
                                 selected = ""
-                                engine.remove(speaker.name)
+                                engine.remove(speaker.id)
                             }
                         }
-                        .id(speaker.name)
+                        .id(speaker.id)
                     }
                     PanelHeader("Nearby").padding(.top, 14)
                     nearby
@@ -60,23 +60,9 @@ struct RoomPanel: View {
     }
 
     @ViewBuilder private var nearby: some View {
-        ForEach(engine.nearby, id: \.self) { name in
-            HStack(spacing: 10) {
-                Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).frame(width: 28).accessibilityHidden(true)
-                Text(name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 4)
-                Button("Add") {
-                    engine.add(name) { selected = name }
-                }
-                .accessibilityLabel("Add \(name)")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .draggable(name)
-            .help("\(name). Drag into the room, or click Add.")
-        }
-        if engine.nearby.isEmpty {
+        ForEach(engine.nearbyOutputs) { offer($0.id, $0.name, $0.symbol, detail: "Connected to this Mac") }
+        ForEach(engine.nearby, id: \.self) { offer($0, $0, "laptopcomputer") }
+        if engine.nearby.isEmpty, engine.nearbyOutputs.isEmpty || engine.room.speakers.isEmpty {
             Group {
                 if engine.room.speakers.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -90,7 +76,26 @@ struct RoomPanel: View {
                 }
             }
             .padding(.horizontal, 10)
+            .padding(.top, engine.nearbyOutputs.isEmpty ? 0 : 6)
         }
+    }
+
+    private func offer(_ id: String, _ name: String, _ symbol: String, detail: String? = nil) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).symbolRenderingMode(.monochrome).font(.title3).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                if let detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 4)
+            Button("Add") { engine.add(id) { selected = id } }
+                .accessibilityLabel("Add \(name)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .draggable(id)
+        .help("\(name). Drag into the room, or click Add.")
     }
 }
 
@@ -124,6 +129,7 @@ struct PanelStep: View {
 /// One Mac: its name, place and volume, and its settings while it is open.
 private struct MacRow<Settings: View>: View {
     let name: String
+    var symbol = "laptopcomputer"
     let output: Room.Output
     let offline: Bool
     /// Why it cannot play yet, although it is on the network.
@@ -172,7 +178,7 @@ private struct MacRow<Settings: View>: View {
 
     private var title: some View {
         HStack(spacing: 10) {
-            Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).frame(width: 28)
+            Image(systemName: symbol).symbolRenderingMode(.monochrome).font(.title3).frame(width: 28)
                 .foregroundStyle(offline ? .secondary : .primary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
@@ -196,17 +202,24 @@ private struct ThisMacSettings: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fillsWidth()
+        OutputPicker(outputs: engine.outputDevices, taken: engine.takenOutputs)
         HStack(spacing: 8) {
             Text("Delay")
-            Slider(value: $engine.room.delayMs, in: 30...300) { Text("Delay") }.labelsHidden().controlSize(.small)
+            Slider(value: $engine.room.delayMs, in: 30...500) { Text("Delay") }.labelsHidden().controlSize(.small)
             Text("\(Int(engine.room.delayMs)) ms").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .frame(width: 48, alignment: .trailing)
         }
-        Text("Lower keeps the sound closer to the picture. Raise it if you hear gaps.").hint()
+        Text(delayHint).hint()
         FullMixSwitch(isOn: $engine.room.source.fullMix)
         Button { engine.identify(nil) } label: { Text("Test sound").frame(maxWidth: .infinity) }
             .disabled(!engine.running || engine.measuring != nil || engine.bassTesting != nil)
             .help(engine.running ? "Plays three chirps from this Mac" : "Click Start first")
+    }
+
+    private var delayHint: String {
+        let delay = engine.delay
+        guard let name = delay.because else { return "Lower keeps the sound closer to the picture. Raise it if you hear gaps." }
+        return "Using \(Int(delay.ms)) ms, because \(name) needs it."
     }
 
     /// Where this Mac sits, even while it plays the full mix. Nothing is chosen when it is behind you.
@@ -226,38 +239,50 @@ private struct SpeakerSettings: View {
     let remove: () -> Void
     @State private var showDetails = false
 
-    private var connected: Bool { engine.isConnected(speaker.name) }
+    private var connected: Bool { engine.isConnected(speaker.id) }
     private var canTest: Bool { connected && engine.measuring == nil && engine.bassTesting == nil }
 
     var body: some View {
-        if engine.isOffline(speaker.name) {
+        if engine.isOffline(speaker.id), speaker.device != nil {
+            Text(engine.state(of: speaker.id) == "Offline" ? "Connect it to this Mac. It joins again by itself." : "This Mac has no other sound output, so it is using this one.").hint()
+        } else if engine.isOffline(speaker.id) {
             Text("Open MacSurround on that Mac and choose “Use as speaker”. It reconnects by itself.").hint()
-        } else if let obstacle = engine.obstacle(speaker.name) {
+        } else if let obstacle = engine.obstacle(speaker.id) {
             switch obstacle {
             case .needsPairing: Text("Click Pair, then enter the PIN shown on that Mac. It keeps its place and settings.").hint()
             case .needsUpdate: Text("That Mac has an older MacSurround, which cannot connect to this one.").hint()
             case .thisMacNeedsUpdate: Text("That Mac has a newer MacSurround, which cannot connect to this one.").hint()
             }
         } else {
-            LabeledContent("Status", value: engine.state(of: speaker.name))
+            LabeledContent("Status", value: engine.state(of: speaker.id))
             FullMixSwitch(isOn: $speaker.fullMix)
             HStack(spacing: 8) {
-                Button { engine.identify(speaker.name) } label: { Text("Test sound").frame(maxWidth: .infinity) }
+                Button { engine.identify(speaker.id) } label: { Text("Test sound").frame(maxWidth: .infinity) }
                     .help(engine.running ? "Plays three chirps from \(speaker.name)" : "Click Start first")
-                Button { engine.measure(speaker.name) } label: { Text("Measure sync").frame(maxWidth: .infinity) }
-                    .help(engine.running ? "Listens for 12 seconds to compare the two Macs" : "Click Start first")
+                Button { engine.measure(speaker.id) } label: { Text("Measure sync").frame(maxWidth: .infinity) }
+                    .help(engine.running ? "Listens for 12 seconds to compare the two" : "Click Start first")
+                    .disabled(engine.cannotMeasure(speaker) != nil)
             }
             .disabled(!canTest)
             measurement
         }
-        if speaker.trimMs != 0 {
-            LabeledContent("Correction") {
-                Text("\(speaker.trimMs, specifier: "%.2f") ms").monospacedDigit()
-                Button("Clear") { speaker.trimMs = 0 }.controlSize(.small).accessibilityLabel("Clear correction")
+        if engine.obstacle(speaker.id) == nil {
+            HStack(spacing: 8) {
+                Text("Timing")
+                Slider(value: $speaker.trimMs, in: -SourceEngine.mostTrimMs...SourceEngine.mostTrimMs) { Text("Timing") }
+                    .labelsHidden().controlSize(.small)
+                    .accessibilityValue("\(Int(speaker.trimMs.rounded())) milliseconds")
+                Text("\(speaker.trimMs.rounded() == 0 ? "0" : speaker.trimMs.formatted(.number.precision(.fractionLength(0)).sign(strategy: .always()))) ms")
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Left plays it earlier, right later.").hint()
+                Spacer(minLength: 4)
+                if speaker.trimMs != 0 { Button("Reset") { speaker.trimMs = 0 }.controlSize(.small).accessibilityLabel("Reset timing") }
             }
         }
-        if connected, let stats = engine.status[speaker.name]?.stats {
-            DisclosureGroup("Connection details", isExpanded: $showDetails) { StatsRows(stats: stats) }
+        if connected, let stats = engine.status[speaker.id]?.stats {
+            DisclosureGroup("Connection details", isExpanded: $showDetails) { StatsRows(stats: stats, isLocal: speaker.device != nil) }
         }
         Button("Remove from room", role: .destructive, action: remove)
             .buttonStyle(.borderless)
@@ -265,22 +290,22 @@ private struct SpeakerSettings: View {
     }
 
     @ViewBuilder private var measurement: some View {
-        if engine.measuring == speaker.name {
+        if engine.measuring == speaker.id {
             HStack {
                 ProgressView().controlSize(.small)
                 Text("Listening for 12 seconds…").foregroundStyle(.secondary)
             }
-        } else if let r = engine.results[speaker.name] {
+        } else if let r = engine.results[speaker.id] {
             if r.isSteady {
                 LabeledContent("Result") {
                     Text("\(abs(r.offsetMs), specifier: "%.2f") ms \(r.offsetMs >= 0 ? "late" : "early")").monospacedDigit()
-                    Button("Correct") { engine.applyCorrection(speaker.name) }.controlSize(.small)
+                    Button("Correct") { engine.applyCorrection(speaker.id) }.controlSize(.small)
                 }
             } else {
                 Text("The result is not reliable: the chirps disagree by \(r.spreadMs, specifier: "%.1f") ms. This Mac moved \(r.sourceSpreadMs, specifier: "%.1f") ms and the speaker \(r.speakerSpreadMs, specifier: "%.1f") ms.").hint()
             }
         } else {
-            Text("To measure, put the two Macs side by side.").hint()
+            Text(engine.cannotMeasure(speaker) ?? "To measure, put it beside this Mac.").hint()
         }
     }
 }
@@ -313,11 +338,15 @@ extension Text {
     }
 }
 
+extension SourceEngine.Placed {
+    var symbol: String { device == nil ? "laptopcomputer" : (kind ?? .speaker).symbol }
+}
+
 extension SourceEngine {
-    /// Looks the Mac up by name each time, so it stays safe after the Mac is removed.
+    /// Looks the Mac up by its id each time, so it stays safe after the Mac is removed.
     func binding(for speaker: Placed) -> Binding<Placed> {
-        Binding(get: { self.room.speakers.first { $0.name == speaker.name } ?? speaker }, set: { new in
-            if let i = self.room.speakers.firstIndex(where: { $0.name == speaker.name }) { self.room.speakers[i] = new }
+        Binding(get: { self.room.speakers.first { $0.id == speaker.id } ?? speaker }, set: { new in
+            if let i = self.room.speakers.firstIndex(where: { $0.id == speaker.id }) { self.room.speakers[i] = new }
         })
     }
 }

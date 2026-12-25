@@ -1,9 +1,19 @@
 import AVFoundation
+import CoreAudio
 
+/// Records with the Mac's built-in microphone, whatever the input in macOS is. Opening a Bluetooth headset's microphone
+/// would drop its sound to call quality.
 final class MicrophoneRecorder {
-    private var engine: AVAudioEngine?
     private var samples: [Float] = []
     private let lock = Lock()
+
+    /// Nil on a Mac without one, such as a Mac mini.
+    static var builtIn: AudioObjectID? {
+        AudioObjectID.system.objects(kAudioHardwarePropertyDevices).first {
+            (try? $0.read(kAudioDevicePropertyTransportType, initial: UInt32(0))) == kAudioDeviceTransportTypeBuiltIn
+                && !$0.objects(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty
+        }
+    }
 
     func record(seconds: Double, done: @escaping (Result<([Float], Double), Error>) -> Void) {
         AVCaptureDevice.requestAccess(for: .audio) { allowed in
@@ -12,38 +22,37 @@ final class MicrophoneRecorder {
                     done(.failure(AppError("Measuring needs the microphone. Allow it in System Settings > Privacy & Security > Microphone.")))
                     return
                 }
-                self.begin(seconds, done)
+                do { try self.begin(seconds, done) } catch { done(.failure(error)) }
             }
         }
     }
 
-    private func begin(_ seconds: Double, _ done: @escaping (Result<([Float], Double), Error>) -> Void) {
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else {
-            done(.failure(AppError("This Mac has no microphone. Measure from a MacBook or iMac, or plug one in.")))
-            return
-        }
+    private func begin(_ seconds: Double, _ done: @escaping (Result<([Float], Double), Error>) -> Void) throws {
+        guard let device = Self.builtIn else { throw AppError("This Mac has no built-in microphone. Set Timing by ear.") }
+        let rate = try device.read(kAudioDevicePropertyNominalSampleRate, initial: Float64(0))
         lock.sync { samples.removeAll() }
-        input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
-            guard let self, let data = buffer.floatChannelData else { return }
-            let part = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
-            self.lock.sync { self.samples.append(contentsOf: part) }
+        var proc: AudioDeviceIOProcID?
+        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, DispatchQueue(label: "microphone")) { [weak self] _, input, _, _, _ in
+            let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+            guard let self, let first = buffers.first, first.mNumberChannels > 0,
+                  let data = first.mData?.assumingMemoryBound(to: Float.self) else { return }
+            let channels = Int(first.mNumberChannels)
+            self.lock.sync {
+                for i in stride(from: 0, to: Int(first.mDataByteSize) / 4, by: channels) { self.samples.append(data[i]) }
+            }
+        }, "Opening the microphone")
+        func close() {
+            guard let proc else { return }
+            AudioDeviceStop(device, proc)
+            AudioDeviceDestroyIOProcID(device, proc)
         }
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            done(.failure(error))
-            return
+        do { try check(AudioDeviceStart(device, proc), "Starting the microphone") } catch {
+            close()
+            throw error
         }
-        self.engine = engine
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-            input.removeTap(onBus: 0)
-            engine.stop()
-            self.engine = nil
-            done(.success((self.lock.sync { self.samples }, format.sampleRate)))
+            close()
+            done(.success((self.lock.sync { self.samples }, rate)))
         }
     }
 }

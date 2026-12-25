@@ -63,6 +63,13 @@ struct SpeakerPanel: View {
                         }
                     }
                     .padding(.horizontal, 10)
+                    PanelHeader("Sound output").padding(.top, 20)
+                    VStack(alignment: .leading, spacing: 8) {
+                        OutputPicker(outputs: engine.outputs)
+                        AlsoPicker(engine: engine, outputs: engine.outputs)
+                    }
+                    .labeledContentStyle(SpreadRow())
+                    .padding(.horizontal, 10)
                     PairedMacs(pairings: engine.pairings, forget: forget)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,10 +106,11 @@ extension SpeakerEngine {
 
 struct StatsRows: View {
     let stats: SpeakerStats
+    var isLocal = false
 
     var body: some View {
         VStack(spacing: 4) {
-            row("Network round trip", String(format: "%.1f ms", stats.roundTripMs))
+            if !isLocal { row("Network round trip", String(format: "%.1f ms", stats.roundTripMs)) }
             row("Sound waiting to play", String(format: "%.0f ms", stats.bufferedMs))
             row("Timing error", String(format: "%.2f ms", stats.errorMs))
             row("Dropouts", "\(stats.missingBlocks)")

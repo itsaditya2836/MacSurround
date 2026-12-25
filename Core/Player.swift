@@ -96,7 +96,12 @@ public final class Player: @unchecked Sendable {
 
         let target = Double(anchorFrame) + Double(sourceTime - anchorTime) * rate / 1e9
         var error = target - position
-        if !playing || abs(error) > rate * 0.005 {
+        let isFar = abs(error) > rate * 0.005
+        // Fades out first, so changing the delay never clicks. The jump follows the next time, in silence.
+        let leaving = playing && isFar && gain > 0
+        if leaving {
+            error = 0
+        } else if !playing || isFar {
             // Too far away to catch up gently: jump, and fade back in.
             position = target
             error = 0
@@ -118,7 +123,7 @@ public final class Player: @unchecked Sendable {
                 lastBlock = block
             }
             // Look ahead so the sound fades out before a gap instead of clicking.
-            let ready = has(block) && has((n + Int64(Player.fadeFrames) + 2) / Int64(framesPerBlock))
+            let ready = !leaving && has(block) && has((n + Int64(Player.fadeFrames) + 2) / Int64(framesPerBlock))
             gain = ready ? min(1, gain + fade) : max(0, gain - fade)
 
             if gain > 0 {

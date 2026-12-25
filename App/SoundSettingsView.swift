@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The "Sound" section: changes to the movie's sound itself, for all Macs together.
+/// The "Sound" section: changes to the movie's sound itself, for all speakers together.
 struct SoundSettingsView: View {
     @ObservedObject var engine: SourceEngine
 
@@ -19,9 +19,9 @@ struct SoundSettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 LabeledContent("Deep sound from") {
                     Picker("Deep sound from", selection: $engine.room.deepFrom) {
-                        Text("Every Mac").tag(String?.none)
+                        Text("Every \(engine.noun)").tag(String?.none)
                         Text("This Mac").tag(Optional(""))
-                        ForEach(engine.room.speakers) { Text($0.name).tag(Optional($0.name)) }
+                        ForEach(engine.room.speakers) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .labelsHidden()
                     .frame(maxWidth: 150, alignment: .trailing)
@@ -31,23 +31,23 @@ struct SoundSettingsView: View {
             }
             Button { engine.playBassTest() } label: { Text(testTitle).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity) }
                 .disabled(!engine.running || engine.measuring != nil || engine.bassTesting != nil)
-                .help(engine.running ? "Plays a low sweep from each Mac in turn, instead of the movie" : "Click Start first")
+                .help(engine.running ? "Plays a low sweep from each \(engine.noun) in turn, instead of the movie" : "Click Start first")
         }
         .labeledContentStyle(SpreadRow())
     }
 
     private var testTitle: String {
         guard let name = engine.bassTesting else { return "Play bass test" }
-        return "Playing on \(name.isEmpty ? "This Mac" : name)…"
+        return "Playing on \(engine.name(name))…"
     }
 
     private var deepHint: String {
-        if alone { return "Add another Mac to choose which one plays the bass." }
+        if alone { return "Add another speaker to choose which one plays the bass." }
         if let name = engine.room.deepFrom, !name.isEmpty {
-            if engine.isOffline(name) { return "\(name) is offline. Deep sound is coming from every Mac for now." }
-            if engine.running, engine.deepSoundFrom == nil { return "Connecting to \(name). Deep sound is coming from every Mac for now." }
+            if engine.isOffline(name) { return "\(engine.name(name)) is offline. Deep sound is coming from every \(engine.noun) for now." }
+            if engine.running, engine.deepSoundFrom == nil { return "Connecting to \(engine.name(name)). Deep sound is coming from every \(engine.noun) for now." }
         }
-        return "Play the bass test, then choose the Mac that sounds best."
+        return "Play the bass test, then choose the \(engine.noun) that sounds best."
     }
 }
 

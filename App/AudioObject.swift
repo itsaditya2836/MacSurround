@@ -52,19 +52,23 @@ extension AudioObjectID {
         return id
     }
 
+    /// A list of devices, streams or other numbers.
+    func objects(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+        var where_ = address(selector, scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(self, &where_, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(self, &where_, 0, nil, &size, &list) == noErr else { return [] }
+        return Array(list.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
     /// Time between Core Audio's output timestamp and the sound leaving the device.
     func outputLatencyNs() throws -> Int64 {
         let rate = try read(kAudioDevicePropertyNominalSampleRate, initial: Float64(0))
         guard rate > 0 else { throw AppError("The sound output has no sample rate.") }
         var frames = (try? read(kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput, initial: UInt32(0))) ?? 0
-
-        var where_ = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput)
-        var size: UInt32 = 0
-        if AudioObjectGetPropertyDataSize(self, &where_, 0, nil, &size) == noErr, size > 0 {
-            var streams = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-            if AudioObjectGetPropertyData(self, &where_, 0, nil, &size, &streams) == noErr, let first = streams.first {
-                frames += (try? first.read(kAudioStreamPropertyLatency, initial: UInt32(0))) ?? 0
-            }
+        if let first = objects(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput).first {
+            frames += (try? first.read(kAudioStreamPropertyLatency, initial: UInt32(0))) ?? 0
         }
         return Int64(Double(frames) / rate * 1e9)
     }

@@ -46,6 +46,9 @@ public enum Packet: Equatable {
     case ping(t1: Int64)
     case pong(t1: Int64, t2: Int64, t3: Int64)
     case stats(SpeakerStats)
+    /// How long the speaker Mac's sound output takes, from handing it sound until it is heard, in microseconds.
+    /// Sent with every `stats` since version 0.8. Version 0.7 ignores it, as it does every kind it does not know.
+    case output(latencyUs: UInt32)
     /// The other side is ending the connection.
     case bye
 
@@ -77,6 +80,9 @@ public enum Packet: Equatable {
             d.put(s.bufferedMs.bitPattern)
             d.put(s.missingBlocks)
             d.put(s.lateBlocks)
+        case .output(let latency):
+            d.append(5)
+            d.put(latency)
         }
         return d
     }
@@ -110,6 +116,9 @@ public enum Packet: Equatable {
             let v = [a, b, c].map { Float(bitPattern: $0) }
             guard v.allSatisfy({ $0.isFinite }) else { return nil }
             self = .stats(SpeakerStats(roundTripMs: v[0], errorMs: v[1], bufferedMs: v[2], missingBlocks: missing, lateBlocks: late))
+        case 5:
+            guard let latency = r.take(UInt32.self), latency <= 2_000_000 else { return nil }
+            self = .output(latencyUs: latency)
         default:
             return nil
         }

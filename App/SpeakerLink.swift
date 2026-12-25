@@ -10,8 +10,8 @@ extension NWConnection {
 }
 
 /// The connection from the source Mac to one paired speaker Mac.
-final class SpeakerLink {
-    let name: String
+final class SpeakerLink: SpeakerFeed {
+    let key: String
     let id: DeviceID
     let connection: NWConnection
 
@@ -29,15 +29,18 @@ final class SpeakerLink {
     private var timer: DispatchSourceTimer?
 
     private let onStats: (SpeakerStats) -> Void
+    private let onOutput: (_ latencyMs: Double) -> Void
     private let onNeedsPairing: () -> Void
     private let onEnd: () -> Void
 
     /// The callbacks arrive on the main queue.
-    init(name: String, endpoint: NWEndpoint, me: DeviceID, mac: PairedMac, queue: DispatchQueue,
-         onStats: @escaping (SpeakerStats) -> Void, onNeedsPairing: @escaping () -> Void, onEnd: @escaping () -> Void) {
-        self.name = name
+    init(key: String, endpoint: NWEndpoint, me: DeviceID, mac: PairedMac, queue: DispatchQueue,
+         onStats: @escaping (SpeakerStats) -> Void, onOutput: @escaping (_ latencyMs: Double) -> Void,
+         onNeedsPairing: @escaping () -> Void, onEnd: @escaping () -> Void) {
+        self.key = key
         id = mac.id
         self.onStats = onStats
+        self.onOutput = onOutput
         self.onNeedsPairing = onNeedsPairing
         self.onEnd = onEnd
         request = ConnectionRequest(from: me, to: mac)
@@ -104,6 +107,8 @@ final class SpeakerLink {
             connection.send(content: channel.wrap(.pong(t1: t1, t2: t2, t3: nowNs())), completion: .idempotent)
         case .stats(let s):
             DispatchQueue.main.async { self.onStats(s) }
+        case .output(let latency):
+            DispatchQueue.main.async { self.onOutput(Double(latency) / 1000) }
         case .bye:
             DispatchQueue.main.async { self.onEnd() }
         default:

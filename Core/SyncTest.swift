@@ -1,7 +1,8 @@
 import Foundation
 
 /// The test sound: each Mac plays its own chirp once a second, half a second apart, and a microphone records both.
-/// The source's chirp rises and the speaker's falls, so the recording shows which is which.
+/// The source's chirp rises and the speaker's falls, so the recording shows which is which. Offsets up to 0.3 seconds
+/// can be told apart, enough for Bluetooth.
 public enum SyncTest {
     public struct Result: Equatable {
         /// Positive means the speaker Mac is late.
@@ -67,7 +68,7 @@ public enum SyncTest {
 
         let loudest = loud.indices.max { loud[$0] < loud[$1] }!
         let loudTimes = peaks(loud, near: stride(from: loudest % rate, to: loud.count, by: rate), slack: rate / 50)
-        let gaps = loudTimes.compactMap { peak(quiet, near: $0 + rate / 2, slack: rate / 5) }
+        let gaps = loudTimes.compactMap { peak(quiet, near: $0 + rate / 2, slack: rate * 3 / 10) }
         guard let best = gaps.max(by: { quiet[$0] < quiet[$1] }) else { return nil }
         let quietTimes = peaks(quiet, near: stride(from: best % rate, to: quiet.count, by: rate), slack: rate / 50)
 
@@ -75,7 +76,7 @@ public enum SyncTest {
         for a in loudTimes {
             guard let b = quietTimes.min(by: { abs($0 - a - rate / 2) < abs($1 - a - rate / 2) }) else { continue }
             let gap = Double(b - a) / sampleRate - 0.5
-            if abs(gap) < 0.2 { offsets.append((sourceIsLouder ? gap : -gap) * 1000) }
+            if abs(gap) < 0.3 { offsets.append((sourceIsLouder ? gap : -gap) * 1000) }
         }
         guard offsets.count >= 4 else { return nil }
         func spread(_ times: [Int]) -> Double {
