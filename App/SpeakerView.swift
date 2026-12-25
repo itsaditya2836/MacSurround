@@ -9,7 +9,7 @@ struct SpeakerView: View {
         // Scrolls only if the details do not fit.
         ViewThatFits(in: .vertical) {
             content
-            ScrollView { content.frame(maxWidth: .infinity) }
+            ScrollView { content.frame(maxWidth: .infinity) }.scrollIndicators(.never)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

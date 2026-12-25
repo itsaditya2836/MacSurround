@@ -6,10 +6,19 @@ struct RoomPanel: View {
     @Binding var selected: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Stays put beside the title bar, which takes the clicks up here. Everything clickable scrolls below it.
+            header("In this room").padding(.top, 18).padding(.bottom, 4)
+            list
+        }
+        .padding(.horizontal, 10)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private var list: some View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    header("In this room")
                     MacRow(name: "This Mac", output: engine.outputs[0], offline: false, open: open(""),
                            volume: $engine.room.source.volume) {
                         ThisMacSettings(engine: engine)
@@ -27,12 +36,15 @@ struct RoomPanel: View {
                     }
                     header("Nearby").padding(.top, 14)
                     nearby
-                    header("Sound").padding(.top, 14)
+                    header("Sound").padding(.top, 20)
                     SoundSettingsView(engine: engine).padding(.horizontal, 10)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.bottom, 18)
             }
+            // Never shown, whatever the setting in System Settings. Scrolling itself still works.
+            .scrollIndicators(.never)
+            // Without this, rows would scroll over the heading.
+            .clipped()
             .onChange(of: selected) { _, name in
                 if let name { withAnimation { scroll.scrollTo(name) } }
             }
