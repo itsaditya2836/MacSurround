@@ -1,5 +1,6 @@
 # Built app and build output
 MacSurround.app/
+Installer/
 build/
 .build/
 DerivedData/
