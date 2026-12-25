@@ -18,249 +18,343 @@
 <link rel="canonical" href="https://itsaditya2836.github.io/MacSurround/">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<script>document.documentElement.classList.add('js')</script>
 <style>
-:root { color-scheme: light dark; --page: #fff; --band: #f5f5f7; --text: #1d1d1f; --quiet: #62626a; --line: #d9d9de; --ring: #e9e9ed; --blue: #2a6bc7; --press: #215aab; --link: #1f5fb8 }
+/* Blue is only used for sound, and for the button that gets you the app. */
+:root {
+  color-scheme: light dark;
+  --page: #f1f2f4; --card: #fff; --ink: #121316; --quiet: #62646c; --faint: #80828b; --line: #d5d7dc;
+  --sound: #2463c4; --button: #2a6bc7; --press: #1f58a8;
+  --ease: cubic-bezier(.2, .75, .2, 1); --edge: clamp(20px, 5vw, 80px)
+}
 @media (prefers-color-scheme: dark) {
-  :root { --page: #161617; --band: #1f1f21; --text: #f5f5f7; --quiet: #a3a3ab; --line: #3a3a3e; --ring: #29292c; --link: #7fb2f7 }
+  :root { --page: #131416; --card: #1d1e21; --ink: #f3f3f5; --quiet: #a3a5ad; --faint: #7d7f88; --line: #35363c; --sound: #74a9f7 }
 }
 * { box-sizing: border-box; min-width: 0 }
-html { -webkit-text-size-adjust: 100% }
-body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; overflow-x: clip }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px }
+body { margin: 0; background: var(--page); color: var(--ink); font: 18px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip }
+main { overflow-x: clip }
+h1, h2, h3, p, ol, figure { margin: 0; padding: 0 }
+h1, h2 { font-weight: 700; line-height: .96; letter-spacing: -.045em; text-wrap: balance }
+h1 { font-size: clamp(50px, 6.7vw, 112px) }
+h2 { font-size: clamp(42px, 5.6vw, 92px) }
 img { display: block; max-width: 100%; height: auto }
-a { color: var(--link); text-underline-offset: 3px }
-:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px }
-h1, h2, h3, p, ul, ol { margin: 0 }
-h1 { font-size: clamp(44px, 7vw, 76px); line-height: 1.05; font-weight: 700; letter-spacing: -.025em }
-h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.12; font-weight: 700; letter-spacing: -.015em; text-wrap: balance }
-h3 { font-size: 19px; line-height: 1.3; font-weight: 600 }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px }
+a:hover { text-decoration-thickness: 2px }
+:focus-visible { outline: 3px solid var(--sound); outline-offset: 4px; border-radius: 8px }
 .quiet { color: var(--quiet) }
-.small { font-size: 14px; line-height: 1.45; text-wrap: balance }
-.wrap { max-width: 1080px; margin-inline: auto; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)) }
-section { padding-block: clamp(52px, 6.6vw, 88px) }
-.band { background: var(--band) }
+.small { font-size: 15px; line-height: 1.45 }
+.lead { font-size: clamp(19px, 1.5vw, 23px); line-height: 1.42; color: var(--quiet); max-width: 25em; text-wrap: pretty }
+.wrap { max-width: 1720px; margin-inline: auto; padding-inline: var(--edge) }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 6px 28px; border-radius: 16px; background: var(--button); color: #fff; font-weight: 600; text-decoration: none; transition: background-color .2s, transform .3s var(--ease) }
+.button:hover { background: var(--press) }
+.button:active { transform: scale(.98) }
 
-header { position: relative; padding-top: clamp(40px, 4.5vw, 64px); text-align: center; overflow: clip }
-/* The rings of the app's room map, one for every metre from the listener. */
-.rings { position: absolute; left: 50%; bottom: 0; width: 2200px; height: 2200px; transform: translate(-50%, 46%); fill: none; stroke: var(--ring); stroke-width: 1.5 }
-header .wrap { position: relative }
-.icon { width: 96px; margin: 0 auto 12px }
-.lead { font-size: clamp(19px, 2.3vw, 24px); line-height: 1.38; max-width: 31em; margin: 16px auto 0; text-wrap: balance }
-.downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 28px; margin-top: 28px }
-.downloads > div { width: 272px }
-.button { display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 8px 20px; border-radius: 12px; font-weight: 600; text-decoration: none; background: var(--blue); color: #fff }
-a.button:hover { background: var(--press) }
-.soon { background: none; border: 1px solid var(--line); color: var(--quiet) }
-.downloads .small { margin-top: 9px }
-.shot { position: relative; max-width: 1120px; margin: clamp(12px, 3vw, 32px) auto 0; padding-inline: 4px }
-.shot img { width: 100% }
-.shot p { padding: 0 20px 44px }
+.top { position: sticky; top: 0; z-index: 5; background: var(--page) }
+.top .wrap { display: flex; align-items: center; gap: 30px; height: 68px }
+.top a { text-decoration: none; font-size: 15px; font-weight: 500; padding-block: 11px }
+.top a:not(.button):hover { text-decoration: underline }
+.top .name { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto }
+.top .name img { width: 30px }
+.top .button { min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 600 }
 
-.row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px clamp(40px, 7vw, 96px); align-items: center }
-.flip { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) }
-.flip .words { order: 1 }
-.words p { margin-top: 18px; max-width: 32em }
-.own img { margin-inline: auto }
-/* A part of the main picture at its real shape. */
-.crop { position: relative; aspect-ratio: 1152 / 735; overflow: hidden; border-radius: 14px; border: 1px solid var(--line) }
-.crop img { position: absolute; max-width: none; width: 213.9%; left: -104.2%; top: -104.9% }
+/* The room, seen from above. Places are parts of its width and height: 6 by 5.6 metres. */
+.room { position: relative; width: 100%; aspect-ratio: 6 / 5.6; user-select: none; -webkit-user-select: none }
+.room > svg, .room canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.floor { fill: none; stroke: var(--line); stroke-width: 1.25; overflow: visible; -webkit-mask: radial-gradient(closest-side, #000 72%, transparent); mask: radial-gradient(closest-side, #000 72%, transparent) }
+.floor circle { vector-effect: non-scaling-stroke }
+.screen { position: absolute; left: 50%; top: 0; width: 38%; transform: translateX(-50%); text-align: center; font-size: 14px; color: var(--quiet) }
+.screen::before { content: ""; display: block; height: 7px; border-radius: 4px; background: var(--ink); margin-bottom: 5px }
+.mac { position: absolute; left: calc(var(--x) / 6 * 100%); top: calc(var(--y) / 5.6 * 100%); transform: translate(-50%, -50%); }
+.mac > * { display: flex; flex-direction: column; align-items: center; text-align: center; white-space: nowrap; line-height: 1.25; font-size: 16px }
+.mac svg { width: 96px; height: 70px; fill: var(--ink); margin-bottom: 7px; overflow: visible }
+.cut { fill: var(--page) }
+.mac b { font-weight: 600 }
+.mac span { font-size: 14px; color: var(--quiet); font-variant-numeric: tabular-nums }
+.mac.source svg { fill: var(--sound) }
+.seat svg { width: 52px; height: 52px; margin: 0 }
 
-.room { width: 100%; max-width: 560px; margin-inline: auto; overflow: visible; font-size: 15px; text-anchor: middle; fill: var(--text) }
-.room .r { fill: none; stroke: var(--line) }
-.room .screen { fill: var(--quiet) }
-.room .q { fill: var(--quiet); font-size: 14px }
-.room .n { font-weight: 600 }
-.room .k { fill: var(--band); stroke: var(--text); stroke-width: 2.5; stroke-linecap: round }
-.room .k.on { stroke: var(--link) }
-.room .n.on { fill: var(--link) }
-.room .path { stroke: var(--link); stroke-width: 1.5; stroke-dasharray: 1 7; stroke-linecap: round }
-.room .dot { fill: var(--link); opacity: 0 }
-/* All dots move at one speed. The farther ones leave first, and all arrive at the same moment. */
+.try .mac { cursor: grab; touch-action: none; padding: 8px; border-radius: 14px; outline-offset: 0 }
+.try .mac svg { transition: transform .3s var(--ease) }
+.try .mac:hover svg { transform: scale(1.07) }
+.try .mac.held { cursor: grabbing; z-index: 2 }
+.try .mac.held svg { transform: scale(1.13) }
+
+.hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); align-items: center; gap: clamp(28px, 4vw, 72px); min-height: min(calc(100svh - 68px), 1080px); padding-block: 28px 48px }
+.hero .lead { margin-top: 26px }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 34px 0 16px }
+.hero figure { max-width: max(440px, min(900px, calc((100svh - 230px) * 1.071))); width: 100%; justify-self: end }
+.hero figcaption { margin-top: 14px; text-align: center; min-height: 3em }
+.hero output { display: block; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums }
+
+.build .pin { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(28px, 4vw, 72px); padding-block: 88px }
+.steps { list-style: none; display: grid; gap: 40px }
+.steps h2 { font-size: clamp(40px, 5.2vw, 84px) }
+.steps p { margin-top: 22px }
+.build .room { max-width: 960px; justify-self: end }
+
+.night { background: #101114; color: #f3f3f5; --ink: #f3f3f5; --quiet: #a3a5ad; --sound: #74a9f7; --line: #3a3b41; padding-block: clamp(80px, 7.5vw, 128px) }
+@media (prefers-color-scheme: dark) { .night { background: #000 } }
+.wave { display: flex; align-items: center; gap: clamp(2px, .32vw, 6px); height: clamp(200px, 21vw, 340px); margin-top: clamp(40px, 3.4vw, 56px) }
+.wave i { flex: 1; height: 100%; border-radius: 99px; background: #5b5d66; transform: scaleY(var(--h)); transition: transform .9s var(--ease) }
+.wave i.voice { background: var(--sound) }
+.scenes { display: grid; grid-template-columns: 19fr 5fr 17fr 5fr 18fr; font-size: 15px; color: var(--quiet); text-align: center; margin-top: 14px }
+.scenes span:nth-child(2) { grid-column: 3 } .scenes span:nth-child(3) { grid-column: 5 }
+.switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px clamp(28px, 5vw, 80px); margin-top: clamp(36px, 2.6vw, 44px) }
+.switch { display: flex; align-items: center; gap: 20px; width: 100%; padding: 20px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.switch > span:first-child { flex: 1 }
+.switch b { display: block; font-size: 22px; letter-spacing: -.02em }
+.knob { flex: none; width: 58px; height: 34px; border-radius: 17px; background: #4a4c54; padding: 3px; transition: background-color .3s }
+.knob::before { content: ""; display: block; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: transform .4s var(--ease) }
+[aria-checked=true] .knob { background: var(--button) }
+[aria-checked=true] .knob::before { transform: translateX(24px) }
+html:not(.js) .knob { display: none }
+
+section.plain { padding-block: clamp(88px, 11vw, 176px) }
+.pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px clamp(28px, 4vw, 72px); align-items: center }
+.pair .lead { margin-top: 26px }
+.meet { display: flex; justify-content: center; align-items: center }
+.meet picture { flex: 0 1 404px; margin-right: -46px; transform: rotate(-3deg) }
+.type { position: relative; box-shadow: 0 14px 34px rgb(0 0 0 / .13); flex: 0 1 340px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 26px 26px 24px; text-align: center; transform: translateY(74px) rotate(2deg); font-size: 15px; line-height: 1.35 }
+.digits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin: 18px 0 }
+.digits i { aspect-ratio: 5 / 6; display: grid; place-items: center; border: 1.5px solid var(--line); border-radius: 12px; font: 600 clamp(26px, 2.5vw, 36px)/1 -apple-system, system-ui, sans-serif }
+.done { color: var(--sound); font-weight: 600 }
+
+.shots { position: relative; margin-top: clamp(36px, 4vw, 64px); padding-bottom: clamp(20px, 5vw, 80px) }
+.shots .main { display: block; width: 90%; margin-left: -4.2% }
+.shots .main img { width: 100% }
+.shots .menu { position: absolute; right: -1%; bottom: 0; width: 25% }
+
+.first { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px clamp(28px, 4vw, 72px); list-style: none; counter-reset: n; margin: clamp(40px, 5vw, 76px) 0 40px }
+.first li { counter-increment: n; border-top: 2px solid var(--ink); padding-top: 18px }
+.first li::before { content: counter(n); display: block; font-size: clamp(56px, 6vw, 96px); font-weight: 700; letter-spacing: -.05em; line-height: 1; margin-bottom: 18px }
+.first h3 { font-size: 23px; line-height: 1.2; letter-spacing: -.02em; margin-bottom: 8px }
+
+.ask { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(28px, 4vw, 72px); align-items: start }
+.ask h2 { position: sticky; top: 108px }
+details { border-bottom: 1px solid var(--line) }
+details:first-child { border-top: 1px solid var(--line) }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 21px 0; font-size: 21px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; flex: none; width: 11px; height: 11px; margin: -6px 6px 0 0; border: solid var(--quiet); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .4s var(--ease) }
+details[open] summary::after { transform: translateY(5px) rotate(225deg) }
+details p { padding: 0 48px 24px 0; color: var(--quiet); max-width: 36em }
+details p + p { margin-top: -10px }
+
+.end { text-align: center }
+.end img { width: 104px; margin: 0 auto 30px }
+.end h2 { font-size: clamp(46px, 7.4vw, 124px) }
+.end .get { justify-content: center }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-block: 26px 40px; border-top: 1px solid var(--line) }
+footer a { padding-block: 10px }
+footer span { margin-right: auto; padding-block: 10px }
+
+@media (max-width: 1100px) { .top .link { display: none } }
+@media (max-width: 860px) {
+  body { font-size: 17px }
+  .hero, .build .pin, .pair, .ask, .first, .switches { grid-template-columns: minmax(0, 1fr) }
+  .hero { min-height: 0; padding-top: 24px; gap: 40px }
+  .hero .lead { margin-top: 20px } .get { margin-top: 26px }
+  .hero figure, .build .room { justify-self: center }
+  .switches { gap: 0 }
+  .ask h2 { position: static }
+  .first { gap: 34px }
+  .shots .main { width: 116%; max-width: none; margin-left: -8% }
+  .shots .menu { position: static; display: block; width: min(76%, 320px); margin: 12px auto 0 }
+}
+@media (max-width: 560px) {
+  .mac > *, .screen, .mac span { font-size: 13px }
+  .mac svg { width: 62px; height: 45px; margin-bottom: 4px } .seat svg { width: 32px; height: 32px; margin: 0 }
+  .try .mac { padding: 5px }
+  .hero figure { margin-inline: -8px; width: calc(100% + 16px) }
+  .meet { flex-direction: column } .meet picture { margin: 0 24px -34px 0; flex-basis: auto } .type { transform: rotate(2deg); margin-left: 36px; flex-basis: auto; width: 270px }
+  .scenes { font-size: 13px }
+}
+
+@media (max-width: 380px) { .mac svg { width: 52px; height: 38px } }
+
 @media (prefers-reduced-motion: no-preference) {
-  .room .dot { animation: 5s linear infinite }
-  .room .near { animation-name: near }
-  .room .mid { animation-name: mid }
-  .room .far { animation-name: far }
+  .js .build { height: 620vh }
+  .js .build .pin { position: sticky; top: 0; height: 100vh; height: 100svh; padding-block: 76px 20px }
+  .js .steps { gap: 0 }
+  .js .steps li { grid-area: 1 / 1; opacity: 0; transform: translateY(26px); transition: opacity .3s, transform .6s var(--ease) }
+  .js .steps li.past { transform: translateY(-26px) }
+  .js .steps li.now { opacity: 1; transform: none; transition-delay: .12s }
+  .js .build .room { max-width: min(960px, calc((100svh - 130px) * 1.071)) }
+  .js .rise { opacity: 0; transform: translateY(34px); transition: opacity .8s var(--ease), transform .9s var(--ease) }
+  .js .rise.seen { opacity: 1; transform: none }
+  .js .digits i > span { opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .5s var(--ease) }
+  .js .done { opacity: 0; transition: opacity .5s }
+  .js .typed i > span { opacity: 1; transform: none }
+  .js .typed i:nth-child(2) > span { transition-delay: .35s } .js .typed i:nth-child(3) > span { transition-delay: .7s } .js .typed i:nth-child(4) > span { transition-delay: 1.05s }
+  .js .typed + .done { opacity: 1; transition-delay: 1.6s }
+  .js .hero .mac > * { animation: arrive .9s var(--ease) backwards; animation-delay: calc(var(--n) * .11s + .1s) }
+  @keyframes arrive { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 0)) } }
 }
-@keyframes near { 0%, 40.8% { transform: translate(var(--x), var(--y)); opacity: 0 } 43.8% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
-@keyframes mid { 0%, 25.1% { transform: translate(var(--x), var(--y)); opacity: 0 } 28.1% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
-@keyframes far { 0%, 20.0% { transform: translate(var(--x), var(--y)); opacity: 0 } 23.0% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
-
-.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px clamp(32px, 6vw, 88px) }
-.two h2 { font-size: clamp(26px, 2.7vw, 32px) }
-.two h2 + *, .two h3 + * { margin-top: 18px }
-section > .wrap > h2 + .two { margin-top: 36px }
-ol, ul { padding-left: 1.35em }
-li + li { margin-top: 10px }
-li::marker { color: var(--quiet) }
-ol + p { margin-top: 18px }
-
-footer { border-top: 1px solid var(--line); padding-block: 28px 40px }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center }
-footer a { padding-block: 8px }
-footer span { margin-right: auto }
-
-@media (max-width: 680px) {
-  .row, .two { grid-template-columns: minmax(0, 1fr) }
-  .flip .words { order: 0 }
-  .downloads > div { width: min(100%, 320px) }
-  .shot { padding: 0 }
+@media (prefers-reduced-motion: no-preference) and (max-width: 860px) {
+  .js .build .pin { align-content: center; align-items: start; gap: 30px; padding-top: 84px }
+  .js .steps { min-height: 186px; align-items: start }
+  .js .build .room { margin-inline: -8px; width: calc(100% + 16px); max-width: calc((100svh - 330px) * 1.071) }
 }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 </style>
 </head>
 <body>
-<header>
-  <svg class="rings" viewBox="-1100 -1100 2200 2200" aria-hidden="true"><circle r="220"/><circle r="440"/><circle r="660"/><circle r="880"/><circle r="1095"/></svg>
-  <div class="wrap">
-    <img class="icon" src="icon.png" width="256" height="256" alt="">
-    <h1>MacSurround</h1>
-    <p class="lead">Turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.</p>
-    <div class="downloads">
-      <div>
-        <a class="button" href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg">Download for Mac</a>
-        <p class="small quiet">macOS 15 or later. The first launch needs <a href="#first-launch">an extra step</a>.</p>
-      </div>
-      <div>
-        <span class="button soon">Windows: coming soon</span>
-        <p class="small quiet">A beta, not yet tried on a real Windows PC.</p>
-      </div>
-    </div>
-  </div>
-  <div class="shot">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="main-dark.png">
-      <img src="main-light.png" width="2464" height="1664" alt="The main window. A map of the room shows four Macs and a Bluetooth speaker around the listener, with a volume for each on the right.">
-    </picture>
-    <p class="small quiet">The Macs and speakers shown are examples.</p>
-  </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="laptop" viewBox="0 0 96 70"><rect x="14" y="6" width="68" height="48" rx="6"/><rect x="2" y="58" width="92" height="8" rx="4"/></symbol>
+  <symbol id="desktop" viewBox="0 0 96 70"><rect x="8" y="0" width="80" height="52" rx="6"/><path d="M41 52h14l3 12H38z"/><rect x="28" y="62" width="40" height="5" rx="2.5"/></symbol>
+  <symbol id="mini" viewBox="0 0 96 70"><rect x="16" y="34" width="64" height="28" rx="8"/><rect x="26" y="62" width="44" height="5" rx="2.5"/><circle class="cut" cx="69" cy="48" r="2.6"/></symbol>
+  <symbol id="speaker" viewBox="0 0 96 70"><rect x="25" y="0" width="46" height="67" rx="9"/><circle class="cut" cx="48" cy="17" r="5"/><circle class="cut" cx="48" cy="42" r="13"/><circle cx="48" cy="42" r="5"/></symbol>
+  <symbol id="you" viewBox="0 0 40 40"><circle cx="20" cy="12" r="8"/><path d="M4 36c0-9 7-13 16-13s16 4 16 13z"/></symbol>
+</svg>
+
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <a class="name" href="#top"><img src="icon.png" width="256" height="256" alt="">MacSurround</a>
+    <a class="link" href="#how">How it works</a>
+    <a class="link" href="#first-launch">First launch</a>
+    <a class="link" href="#questions">Questions</a>
+    <a class="link" href="https://github.com/itsaditya2836/MacSurround">GitHub</a>
+    <a class="button" href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg">Download</a>
+  </nav>
 </header>
 
-<main>
-  <section class="band">
-    <div class="wrap row">
-      <div class="words">
-        <h2>Every speaker plays its own part, in step</h2>
-        <p>Drag each speaker, and yourself, to your real places on the map. Each one then plays the part that fits: left, right, centre or behind you.</p>
-        <p>Speakers that are farther away play slightly earlier, so all the sound reaches you together. You can use up to five, counting the Mac that plays the movie.</p>
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Surround sound from the Macs you already have.</h1>
+      <p class="lead">Play a movie on one Mac. Your other Macs and speakers join in around you.</p>
+      <div class="get">
+        <a class="button" href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg">Download for Mac</a>
+        <span class="quiet">Windows: coming soon</span>
       </div>
-      <svg class="room" viewBox="0 0 600 580" role="img" aria-label="A room seen from above. Five speakers stand around the listener: left, centre and right in front, two behind. Sound from the farthest ones leaves first, so all of it arrives together.">
-        <g class="r"><circle cx="300" cy="300" r="90"/><circle cx="300" cy="300" r="180"/><circle cx="300" cy="300" r="270"/></g>
-        <rect class="screen" x="190" y="22" width="220" height="7" rx="3.5"/><text class="q" x="300" y="50">Screen</text>
-        <line class="path" x1="300" y1="178" x2="300" y2="256"/>
-        <circle class="dot near" cx="300" cy="260" r="6" style="--x:-0px;--y:-84px"/>
-        <line class="path" x1="165" y1="187" x2="266" y2="272"/>
-        <circle class="dot mid" cx="269" cy="274" r="6" style="--x:-106px;--y:-89px"/>
-        <line class="path" x1="435" y1="187" x2="334" y2="272"/>
-        <circle class="dot mid" cx="331" cy="274" r="6" style="--x:106px;--y:-89px"/>
-        <line class="path" x1="169" y1="443" x2="270" y2="332"/>
-        <circle class="dot far" cx="273" cy="330" r="6" style="--x:-105px;--y:115px"/>
-        <line class="path" x1="431" y1="443" x2="330" y2="332"/>
-        <circle class="dot far" cx="327" cy="330" r="6" style="--x:105px;--y:115px"/>
-        <g class="k on"><rect x="281" y="86" width="38" height="27" rx="3.5"/><path d="M275 116h50"/></g>
-        <text class="n on" x="300" y="138">This Mac</text><text class="q" x="300" y="156">Centre</text>
-        <g class="k"><rect x="101" y="116" width="38" height="27" rx="3.5"/><path d="M95 146h50"/></g>
-        <text class="n" x="120" y="168">iMac</text><text class="q" x="120" y="186">Left</text>
-        <g class="k"><rect x="461" y="116" width="38" height="27" rx="3.5"/><path d="M455 146h50"/></g>
-        <text class="n" x="480" y="168">Mac mini</text><text class="q" x="480" y="186">Right</text>
-        <g class="k"><rect x="111" y="452" width="38" height="27" rx="3.5"/><path d="M105 482h50"/></g>
-        <text class="n" x="130" y="504">Living room Mac</text><text class="q" x="130" y="522">Rear left</text>
-        <g class="k"><rect x="457" y="449" width="26" height="36" rx="4"/><circle cx="470" cy="459" r="3.5"/><circle cx="470" cy="473" r="7"/></g>
-        <text class="n" x="470" y="504">Bluetooth speaker</text><text class="q" x="470" y="522">Rear right</text>
-        <g class="you"><circle cx="300" cy="290" r="9"/><path d="M282 318c0-11 8-16 18-16s18 5 18 16z"/></g>
-      </svg>
+      <p class="small quiet">Free. macOS 15 or later. <a href="#first-launch">The first launch needs one extra step.</a></p>
+    </div>
+    <figure>
+      <div class="room try" id="try">
+        <svg class="floor" viewBox="0 0 6 5.6" aria-hidden="true"><g><circle cx="3" cy="3" r="1"/><circle cx="3" cy="3" r="2"/><circle cx="3" cy="3" r="3"/></g></svg>
+        <canvas aria-hidden="true"></canvas>
+        <div class="screen">Screen</div>
+        <div class="mac seat" data-name="Your seat" style="--x:3;--y:3;--n:0"><div><svg aria-hidden="true"><use href="#you"/></svg><b>You</b></div></div>
+        <div class="mac source" data-name="This Mac" style="--x:3;--y:1.2;--n:1;--fy:-40px"><div><svg aria-hidden="true"><use href="#laptop"/></svg><b>This Mac</b><span>Centre</span></div></div>
+        <div class="mac" data-name="iMac" style="--x:1.05;--y:1.6;--n:2;--fx:-70px;--fy:-30px"><div><svg aria-hidden="true"><use href="#desktop"/></svg><b>iMac</b><span>Left</span></div></div>
+        <div class="mac" data-name="Mac mini" style="--x:4.95;--y:1.6;--n:3;--fx:70px;--fy:-30px"><div><svg aria-hidden="true"><use href="#mini"/></svg><b>Mac mini</b><span>Right</span></div></div>
+        <div class="mac" data-name="MacBook" style="--x:1.1;--y:4.7;--n:4;--fx:-70px;--fy:40px"><div><svg aria-hidden="true"><use href="#laptop"/></svg><b>MacBook</b><span>Rear left</span></div></div>
+        <div class="mac" data-name="Bluetooth speaker" style="--x:4.6;--y:4.45;--n:5;--fx:70px;--fy:40px"><div><svg aria-hidden="true"><use href="#speaker"/></svg><b>Bluetooth speaker</b><span>Rear right</span></div></div>
+      </div>
+      <figcaption class="small quiet"><output id="say">A room seen from above</output><span id="hint">Every speaker plays the part that fits its place.</span></figcaption>
+    </figure>
+  </div>
+
+  <section class="build" id="how" aria-label="How it works">
+    <div class="wrap pin">
+      <ol class="steps">
+        <li><h2>Start with one Mac.</h2><p class="lead">The movie plays here, with all of its sound.</p></li>
+        <li><h2>Add a second.</h2><p class="lead">It stands on your left, so it plays the left side.</p></li>
+        <li><h2>And a third.</h2><p class="lead">Now left and right come from where they should.</p></li>
+        <li><h2>Put one behind you.</h2><p class="lead">It plays what is around you, and leaves the talking to the front.</p></li>
+        <li><h2>Bluetooth speakers count too.</h2><p class="lead">Wired ones as well. With one of these, a single Mac is enough.</p></li>
+        <li><h2>You hear it all at once.</h2><p class="lead">Nearer speakers wait a few thousandths of a second for the farthest one.</p></li>
+      </ol>
+      <div class="room" id="stage" role="img" aria-label="A room seen from above. Four Macs and a Bluetooth speaker stand around the listener, and the sound of all five arrives at the same moment.">
+        <svg class="floor" viewBox="0 0 6 5.6"><g><circle cx="3" cy="3" r="1"/><circle cx="3" cy="3" r="2"/><circle cx="3" cy="3" r="3"/></g></svg>
+        <canvas></canvas>
+        <div class="screen">Screen</div>
+        <div class="mac seat" style="--x:3;--y:3"><div><svg><use href="#you"/></svg><b>You</b></div></div>
+        <div class="mac source" style="--x:3;--y:1.2"><div><svg><use href="#laptop"/></svg><b>This Mac</b><span>Centre</span></div></div>
+        <div class="mac" style="--x:1.05;--y:1.6"><div><svg><use href="#desktop"/></svg><b>iMac</b><span>Left</span></div></div>
+        <div class="mac" style="--x:4.95;--y:1.6"><div><svg><use href="#mini"/></svg><b>Mac mini</b><span>Right</span></div></div>
+        <div class="mac" style="--x:1.1;--y:4.7"><div><svg><use href="#laptop"/></svg><b>MacBook</b><span>Rear left</span></div></div>
+        <div class="mac" style="--x:4.6;--y:4.45"><div><svg><use href="#speaker"/></svg><b>Bluetooth speaker</b><span>Rear right</span></div></div>
+      </div>
     </div>
   </section>
 
-  <section>
-    <div class="wrap row flip">
-      <div class="words">
-        <h2>Bluetooth speakers join in</h2>
-        <p>A Bluetooth, USB, HDMI or headphone jack speaker connected to your Mac plays together with the Mac's own speakers. It gets its own place on the map and its own volume.</p>
-        <p>Bluetooth plays late, so the other speakers wait for it. With one of these, a single Mac is enough.</p>
+  <section class="night">
+    <div class="wrap">
+      <h2 class="rise">Quiet talk up.<br>Loud scenes down.</h2>
+      <div class="wave" id="wave" role="img" aria-label="A drawing of a movie's loudness: talking, then an explosion, then whispering. With both switches on, the three are closer to each other."><i class=voice data-loud=0.300 style="--h:0.431"></i><i class=voice data-loud=0.346 style="--h:0.463"></i><i class=voice data-loud=0.309 style="--h:0.438"></i><i class=voice data-loud=0.237 style="--h:0.383"></i><i class=voice data-loud=0.317 style="--h:0.443"></i><i class=voice data-loud=0.329 style="--h:0.451"></i><i class=voice data-loud=0.326 style="--h:0.449"></i><i class=voice data-loud=0.221 style="--h:0.370"></i><i class=voice data-loud=0.332 style="--h:0.454"></i><i class=voice data-loud=0.314 style="--h:0.441"></i><i class=voice data-loud=0.339 style="--h:0.458"></i><i class=voice data-loud=0.209 style="--h:0.360"></i><i class=voice data-loud=0.343 style="--h:0.461"></i><i class=voice data-loud=0.304 style="--h:0.434"></i><i class=voice data-loud=0.348 style="--h:0.464"></i><i class=voice data-loud=0.201 style="--h:0.353"></i><i class=voice data-loud=0.349 style="--h:0.465"></i><i class=voice data-loud=0.300 style="--h:0.431"></i><i class=voice data-loud=0.351 style="--h:0.466"></i><i data-loud=0.050 style="--h:0.130"></i><i data-loud=0.087 style="--h:0.172"></i><i data-loud=0.076 style="--h:0.160"></i><i data-loud=0.087 style="--h:0.172"></i><i data-loud=0.051 style="--h:0.132"></i><i data-loud=0.734 style="--h:0.499"></i><i data-loud=0.756 style="--h:0.507"></i><i data-loud=0.817 style="--h:0.527"></i><i data-loud=0.763 style="--h:0.509"></i><i data-loud=0.894 style="--h:0.551"></i><i data-loud=0.930 style="--h:0.562"></i><i data-loud=0.890 style="--h:0.550"></i><i data-loud=0.775 style="--h:0.513"></i><i data-loud=0.799 style="--h:0.521"></i><i data-loud=0.775 style="--h:0.513"></i><i data-loud=0.714 style="--h:0.493"></i><i data-loud=0.642 style="--h:0.467"></i><i data-loud=0.628 style="--h:0.462"></i><i data-loud=0.612 style="--h:0.456"></i><i data-loud=0.547 style="--h:0.431"></i><i data-loud=0.501 style="--h:0.413"></i><i data-loud=0.466 style="--h:0.398"></i><i data-loud=0.093 style="--h:0.178"></i><i data-loud=0.069 style="--h:0.153"></i><i data-loud=0.070 style="--h:0.154"></i><i data-loud=0.066 style="--h:0.150"></i><i data-loud=0.097 style="--h:0.181"></i><i class=voice data-loud=0.101 style="--h:0.250"></i><i class=voice data-loud=0.116 style="--h:0.268"></i><i class=voice data-loud=0.097 style="--h:0.245"></i><i class=voice data-loud=0.168 style="--h:0.323"></i><i class=voice data-loud=0.097 style="--h:0.245"></i><i class=voice data-loud=0.120 style="--h:0.272"></i><i class=voice data-loud=0.094 style="--h:0.242"></i><i class=voice data-loud=0.170 style="--h:0.325"></i><i class=voice data-loud=0.096 style="--h:0.244"></i><i class=voice data-loud=0.120 style="--h:0.272"></i><i class=voice data-loud=0.095 style="--h:0.242"></i><i class=voice data-loud=0.169 style="--h:0.323"></i><i class=voice data-loud=0.098 style="--h:0.247"></i><i class=voice data-loud=0.117 style="--h:0.269"></i><i class=voice data-loud=0.098 style="--h:0.247"></i><i class=voice data-loud=0.164 style="--h:0.319"></i><i class=voice data-loud=0.103 style="--h:0.253"></i><i class=voice data-loud=0.111 style="--h:0.263"></i></div>
+      <div class="scenes" aria-hidden="true"><span>Talking</span><span>Explosion</span><span>Whispering</span></div>
+      <div class="switches">
+        <button class="switch" role="switch" aria-checked="true" id="voices"><span><b>Clearer voices</b><span class="quiet">Lifts speech over music and effects.</span></span><span class="knob"></span></button>
+        <button class="switch" role="switch" aria-checked="true" id="nightmode"><span><b>Night mode</b><span class="quiet">Softens loud scenes, lifts quiet ones.</span></span><span class="knob"></span></button>
       </div>
-      <div class="crop">
+    </div>
+  </section>
+
+  <section class="plain">
+    <div class="wrap pair">
+      <div class="rise">
+        <h2>Pair once, with a PIN.</h2>
+        <p class="lead">A speaker Mac plays only for Macs you have paired with it. The sound itself is not encrypted.</p>
+      </div>
+      <div class="meet rise">
         <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="pin-dark.png">
+          <img src="pin-light.png" width="652" height="480" loading="lazy" alt="The app on a speaker Mac. It says MacBook Air wants to connect, and shows the PIN 4827.">
+        </picture>
+        <div class="type">
+          <b>On the Mac with the movie</b>
+          <div class="digits" id="digits" role="img" aria-label="The PIN 4827, typed in"><i><span>4</span></i><i><span>8</span></i><i><span>2</span></i><i><span>7</span></i></div>
+          <div class="done">Paired</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain" style="padding-top:0">
+    <div class="wrap">
+      <h2 class="rise">This is the whole app.</h2>
+      <p class="lead rise" style="margin-top:24px">One window for the room, and a small panel in the menu bar for while the movie plays.</p>
+      <div class="shots rise">
+        <picture class="main">
           <source media="(prefers-color-scheme: dark)" srcset="main-dark.png">
-          <img src="main-light.png" width="2464" height="1664" loading="lazy" alt="Part of the main window: the Bluetooth speaker on the map, and the list of speakers with their volumes.">
+          <img src="main-light.png" width="2464" height="1664" loading="lazy" alt="The main window: the room map with four Macs and a Bluetooth speaker, and a volume for each on the right.">
+        </picture>
+        <picture class="menu">
+          <source media="(prefers-color-scheme: dark)" srcset="menu-dark.png">
+          <img src="menu-light.png" width="732" height="1130" loading="lazy" alt="The menu bar panel, with a volume for every speaker, clearer voices and night mode.">
         </picture>
       </div>
+      <p class="small quiet">The names in the pictures are examples.</p>
     </div>
   </section>
 
-  <section class="band">
-    <div class="wrap row">
-      <div class="words">
-        <h2>Clearer voices, quieter nights</h2>
-        <p><b>Clearer voices</b> lifts speech over music and effects. <b>Night mode</b> softens loud scenes and lifts quiet ones.</p>
-        <p><b>Bass control</b> sends the deep sound to the speaker that handles it best.</p>
-        <p>The volumes, voices and night mode are in the menu bar too, so the movie can stay full screen.</p>
-      </div>
-      <picture class="own">
-        <source media="(prefers-color-scheme: dark)" srcset="menu-dark.png">
-        <img src="menu-light.png" width="366" height="565" loading="lazy" alt="The menu bar panel, with a volume for every speaker, clearer voices and night mode.">
-      </picture>
+  <section class="plain" id="first-launch" style="padding-top:0">
+    <div class="wrap">
+      <h2 class="rise">The first launch has one extra step.</h2>
+      <ol class="first">
+        <li class="rise"><h3>Drag it to Applications</h3><p class="quiet">Open the file you downloaded and drag the app across.</p></li>
+        <li class="rise"><h3>Open it, then click Done</h3><p class="quiet">macOS says it cannot check the app, because it is not registered with Apple.</p></li>
+        <li class="rise"><h3>Click Open Anyway</h3><p class="quiet">It is in System Settings, under Privacy &amp; Security, near the bottom.</p></li>
+      </ol>
+      <p class="lead">Do this on every Mac you want to use. They all need the app, and the same Wi-Fi.</p>
     </div>
   </section>
 
-  <section>
-    <div class="wrap row flip">
-      <div class="words">
-        <h2>Only your own Macs can play</h2>
-        <p>The first time a Mac connects, the speaker Mac shows a four-digit PIN. Type it once on the other Mac, and the two know each other from then on.</p>
-        <p class="quiet">The PIN decides who can play. The sound itself is not encrypted.</p>
-      </div>
-      <picture class="own">
-        <source media="(prefers-color-scheme: dark)" srcset="pin-dark.png">
-        <img src="pin-light.png" width="404" height="297" loading="lazy" alt="A small window on a speaker Mac. It says MacBook Air wants to connect, and shows the PIN 4827.">
-      </picture>
-    </div>
-  </section>
-
-  <section class="band" id="first-launch">
-    <div class="wrap two">
+  <section class="plain" id="questions" style="padding-top:0">
+    <div class="wrap ask">
+      <h2 class="rise">Good to know.</h2>
       <div>
-        <h2>First launch on a Mac</h2>
-        <ol>
-          <li>Open the DMG and drag the app to <b>Applications</b>.</li>
-          <li>Open the app. macOS says it cannot check it, because it is not registered with Apple. Click <b>Done</b>.</li>
-          <li>Open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
-          <li>Allow what macOS asks for: finding devices on your network, and recording this Mac's sound so it can be sent to the others.</li>
-        </ol>
-        <p class="quiet">Steps 2 and 3 are needed once for each new version, on each Mac.</p>
-      </div>
-      <div>
-        <h2>Then play a movie</h2>
-        <ol>
-          <li>On each speaker Mac, choose <b>Use as speaker</b>.</li>
-          <li>On the Mac with the movie, choose <b>Play from this Mac</b> and click <b>Add</b> beside each speaker.</li>
-          <li>The first time, type the PIN that the speaker Mac shows.</li>
-          <li>Drag everything on the map to where it really is, including <b>You</b>.</li>
-          <li>Click <b>Start</b> and play your movie.</li>
-        </ol>
+        <details open><summary>What do I need?</summary><p>Macs with macOS 15 Sequoia or later, with Apple silicon or Intel. Each one needs the app, and all of them must be on the same Wi-Fi network. You can use up to five speakers, counting the Mac that plays the movie.</p></details>
+        <details><summary>How do I start?</summary><p>On each speaker Mac, choose “Use as speaker”. On the Mac with the movie, choose “Play from this Mac” and click Add beside each speaker. Drag everything on the map to where it really is, including yourself. Then click Start and play your movie.</p></details>
+        <details><summary>What will macOS ask me?</summary><p>To find devices on your network, and to record this Mac's sound so that it can be sent to the others. Allow both.</p></details>
+        <details><summary>Does the sound match the picture?</summary><p>It runs slightly behind: about 0.16 seconds with the normal setting, and usually more with Bluetooth.</p></details>
+        <details><summary>Is it real 5.1 sound?</summary><p>No. The surround sound is made from the movie's stereo sound.</p></details>
+        <details><summary>Is the sound private?</summary><p>No. The sound sent between Macs is not encrypted, so someone on the same network could listen in. The PIN decides who can play on a speaker.</p></details>
+        <details><summary>Does it work with Netflix and Apple TV?</summary><p>That has not been confirmed yet.</p></details>
+        <details><summary>Can I use AirPlay speakers?</summary><p>No. They play about two seconds late.</p></details>
+        <details><summary>What has not been tested?</summary><p>macOS 15 itself, and a real Intel Mac. The Windows version is a beta that has not been tried on a real PC, so it is not offered here yet.</p></details>
       </div>
     </div>
   </section>
 
-  <section>
-    <div class="wrap two">
-      <div>
-        <h2>What you need</h2>
-        <ul>
-          <li>Macs with macOS 15 Sequoia or later, with Apple silicon or Intel.</li>
-          <li>The app on every Mac, both the one that plays the movie and the ones used as speakers.</li>
-          <li>All of them on the same Wi-Fi network.</li>
-        </ul>
-      </div>
-      <div>
-        <h2>Known limits</h2>
-        <ul>
-          <li>The sound runs slightly behind the picture: about 0.16 seconds with the normal setting, and usually more with Bluetooth.</li>
-          <li>Surround is made from the movie's stereo sound. Real 5.1 sound is not used.</li>
-          <li>The sound sent between Macs is not encrypted. Someone on the same network could listen in.</li>
-          <li>Netflix and Apple TV have not been confirmed to work.</li>
-          <li>It has not been tested on macOS 15 or on a real Intel Mac.</li>
-          <li>AirPlay speakers cannot be used, because they play about two seconds late.</li>
-        </ul>
-      </div>
+  <section class="plain end" style="padding-top:0">
+    <div class="wrap rise">
+      <img src="icon.png" width="256" height="256" alt="">
+      <h2>Try it with your next movie.</h2>
+      <div class="get"><a class="button" href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg">Download for Mac</a></div>
+      <p class="small quiet">Free. macOS 15 or later. Windows: coming soon.</p>
     </div>
   </section>
 </main>
@@ -273,5 +367,188 @@ footer span { margin-right: auto }
     <a href="https://github.com/itsaditya2836/MacSurround/blob/main/LICENSE">MIT License</a>
   </div>
 </footer>
+
+<script>
+(() => {
+  'use strict'
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const dark = matchMedia('(prefers-color-scheme: dark)')
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+  const ease = t => 1 - (1 - t) ** 3
+  const WIDTH = 6, NEAR = .5 // metres: the room, and the space kept free around the seat
+
+  // A room, drawn from its elements. The rules are the app's own: see Core/Room.swift.
+  class Room {
+    constructor(root) {
+      this.root = root
+      this.canvas = root.querySelector('canvas')
+      this.pen = this.canvas.getContext('2d')
+      const read = el => ({ el, x: +el.style.getPropertyValue('--x'), y: +el.style.getPropertyValue('--y'), on: 1, detail: el.querySelector('span'), half: [40, 40],
+        // How far the drawing and its label reach in one direction, in pixels.
+        edge(a) { return Math.min(this.half[0] / Math.max(.01, Math.abs(Math.cos(a))), this.half[1] / Math.max(.01, Math.abs(Math.sin(a)))) + 8 } })
+      this.seat = read(root.querySelector('.seat'))
+      this.macs = [...root.querySelectorAll('.mac:not(.seat)')].map(read)
+      this.rings = root.querySelector('.floor g')
+      this.visible = false
+      new ResizeObserver(() => this.resize()).observe(root)
+      new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; if (this.visible) wake() }).observe(root)
+      this.measure()
+    }
+    resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2), w = this.root.clientWidth, h = this.root.clientHeight
+      this.canvas.width = w * dpr; this.canvas.height = h * dpr
+      this.scale = w / WIDTH; this.dpr = dpr
+      for (const m of this.macs) m.half = [m.el.firstElementChild.offsetWidth / 2, m.el.firstElementChild.offsetHeight / 2]
+      this.color = getComputedStyle(this.root).getPropertyValue('--sound')
+      this.draw(performance.now())
+    }
+    measure() {
+      const here = this.macs.filter(m => m.on > 0)
+      for (const m of this.macs) {
+        const dx = m.x - this.seat.x, dy = m.y - this.seat.y
+        m.distance = Math.max(.3, Math.hypot(dx, dy))
+        const angle = Math.atan2(dx, -dy) * 180 / Math.PI, a = Math.abs(angle)
+        m.role = a <= 10 ? 'Centre' : a <= 110 ? (angle < 0 ? 'Left' : 'Right') : a <= 165 ? (angle < 0 ? 'Rear left' : 'Rear right') : 'Rear'
+      }
+      this.far = Math.max(...here.map(m => m.distance))
+      for (const m of this.macs) { m.level = Math.max(.25, m.distance / this.far); m.wait = (this.far - m.distance) / 343 * 1000 }
+    }
+    // Sound leaves the farthest speaker first, so all of it reaches the seat at the same moment.
+    draw(now) {
+      if (!this.scale) return
+      const { pen, scale: s, seat } = this
+      pen.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+      pen.clearRect(0, 0, this.canvas.width, this.canvas.height)
+      pen.strokeStyle = this.color; pen.lineCap = 'round'
+      const speed = 1.35 / 1000, period = 2100, meet = 1250
+      const t = still.matches ? 900 : now % period
+      for (const m of this.macs) {
+        if (m.on < .02) continue
+        const to = Math.atan2(seat.y - m.y, seat.x - m.x), end = m.distance - NEAR, begin = Math.min(end - .3, m.edge(to) / s)
+        for (let k = 0; k < 6; k++) {
+          const r = end + (t - meet + (k > 2 ? period : 0)) * speed - k % 3 * .19
+          if (r < begin || r > end) continue
+          const half = Math.min(.5, .34 / r), alpha = clamp((r - begin) / .25) * clamp((end - r) / .2) * [1, .6, .3][k % 3] * m.on
+          pen.globalAlpha = alpha * (.35 + .65 * m.level)
+          pen.lineWidth = (s > 90 ? 5.5 : 3.6) * (.45 + .55 * m.level)
+          pen.beginPath(); pen.arc(m.x * s, m.y * s, r * s, to - half, to + half); pen.stroke()
+        }
+      }
+      const after = (t - meet) / 900
+      if (after > 0 && after < 1 && !still.matches) {
+        const e = ease(after)
+        pen.globalAlpha = (1 - after) * .8; pen.lineWidth = s > 90 ? 4.5 : 3
+        pen.beginPath(); pen.arc(seat.x * s, seat.y * s, (NEAR - .02 + e * .3) * s, 0, 7); pen.stroke()
+      }
+      pen.globalAlpha = 1
+    }
+  }
+
+  const demo = new Room(document.getElementById('try')), stage = new Room(document.getElementById('stage'))
+
+  // MARK: The room you can move things in
+  const say = document.getElementById('say')
+  document.getElementById('hint').textContent = 'Drag anything, or use the arrow keys. A demonstration: it plays no sound.'
+  const tokens = [demo.seat, ...demo.macs]
+  const describe = m => m === demo.seat ? 'Your seat' : `${m.el.dataset.name}: ${m.role.toLowerCase()}, ${m.distance.toFixed(1)} m away, level ${Math.round(m.level * 100)}%`
+  const label = () => { for (const m of tokens) m.el.setAttribute('aria-label', describe(m) + '. Use the arrow keys to move it.') }
+  function move(m, x, y) {
+    if (m !== demo.seat && Math.abs(x - 3) < .07) x = 3
+    m.x = clamp(x, .75, 5.25); m.y = clamp(y, .95, 5.15)
+    m.el.style.setProperty('--x', m.x); m.el.style.setProperty('--y', m.y)
+    if (m === demo.seat) demo.rings.setAttribute('transform', `translate(${m.x - 3} ${m.y - 3})`)
+    demo.measure()
+    for (const o of demo.macs) o.detail.textContent = o.role
+    say.textContent = describe(m); label()
+    if (still.matches) demo.draw(0)
+  }
+  for (const m of tokens) {
+    m.el.tabIndex = 0; m.el.setAttribute('role', 'button')
+    let grip = null
+    m.el.addEventListener('pointerdown', e => {
+      if (e.button) return
+      grip = { dx: m.x * demo.scale - e.clientX, dy: m.y * demo.scale - e.clientY }
+      m.el.setPointerCapture(e.pointerId); m.el.classList.add('held'); say.textContent = describe(m)
+    })
+    m.el.addEventListener('pointermove', e => { if (grip) move(m, (e.clientX + grip.dx) / demo.scale, (e.clientY + grip.dy) / demo.scale) })
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) m.el.addEventListener(end, () => { grip = null; m.el.classList.remove('held') })
+    m.el.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+      if (!d || e.metaKey || e.ctrlKey || e.altKey) return
+      e.preventDefault()
+      const step = e.shiftKey ? .5 : .1
+      // Leaves the middle, where things settle, in one press.
+      move(m, m.x + d[0] * step, m.y + d[1] * step)
+    })
+  }
+  label()
+
+  // MARK: The room that builds up while you scroll
+  const build = document.querySelector('.build'), steps = [...document.querySelectorAll('.steps li')]
+  let step = -1
+  function scrub() {
+    if (still.matches) {
+      for (const m of stage.macs) { m.on = 1; m.el.style.cssText += ';opacity:1;translate:none'; m.detail.textContent = m.role }
+      stage.measure(); step = -1; return
+    }
+    const box = build.getBoundingClientRect(), p = clamp(-box.top / (box.height - innerHeight)) * steps.length
+    stage.macs.forEach((m, i) => {
+      const on = i ? ease(clamp((p - i + .12) / .55)) : 1
+      if (on === m.on && step >= 0) return
+      m.on = on
+      const dx = (m.x - 3) * (1 - on) * .55 * stage.scale, dy = (m.y - 3) * (1 - on) * .35 * stage.scale
+      m.el.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`; m.el.style.opacity = on
+    })
+    stage.measure()
+    const n = Math.min(steps.length - 1, Math.floor(p))
+    if (n !== step) {
+      step = n
+      steps.forEach((li, i) => { li.classList.toggle('now', i === n); li.classList.toggle('past', i < n) })
+      for (const m of stage.macs) m.detail.textContent = n < 5 ? m.role : m.wait < .05 ? 'starts first' : `waits ${m.wait.toFixed(1)} ms`
+    }
+  }
+
+  // One loop for both rooms. It only runs while a room is on screen.
+  let running = false
+  function wake() { if (!running) { running = true; requestAnimationFrame(frame) } }
+  function frame(now) {
+    if (stage.visible) { scrub(); stage.draw(now) }
+    if (demo.visible) demo.draw(now)
+    running = !still.matches && (stage.visible || demo.visible)
+    if (running) requestAnimationFrame(frame)
+  }
+  scrub(); wake()
+  still.addEventListener('change', () => { scrub(); wake() })
+  dark.addEventListener('change', () => { demo.resize(); stage.resize() })
+
+  // MARK: Clearer voices and night mode
+  const wave = document.getElementById('wave')
+  const bars = [...wave.children].map(el => ({ el, voice: el.className === 'voice', loud: +el.dataset.loud }))
+  const voices = document.getElementById('voices'), night = document.getElementById('nightmode')
+  const isOn = b => b.getAttribute('aria-checked') === 'true'
+  const set = (b, on) => { b.setAttribute('aria-checked', on); shape() }
+  function shape() {
+    for (const b of bars) {
+      let h = b.loud
+      if (isOn(voices)) h *= b.voice ? 1.55 : .85
+      if (isOn(night)) h = .4 * (h / .4) ** .5
+      b.el.style.setProperty('--h', Math.min(1, h).toFixed(3))
+    }
+  }
+  let touched = false
+  for (const b of [voices, night]) b.addEventListener('click', () => { touched = true; set(b, !isOn(b)) })
+  if (!still.matches) { set(voices, false); set(night, false) }
+  shape()
+
+  // MARK: Things that happen once, when they come into view
+  const once = (el, part, act) => new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); act() } }, { threshold: part }).observe(el)
+  for (const el of document.querySelectorAll('.rise')) once(el, .12, () => el.classList.add('seen'))
+  once(document.getElementById('digits'), 1, () => setTimeout(() => document.getElementById('digits').classList.add('typed'), 500))
+  if (!still.matches) once(wave, .7, () => {
+    setTimeout(() => touched || set(voices, true), 1100)
+    setTimeout(() => touched || set(night, true), 2600)
+  })
+})()
+</script>
 </body>
 </html>
