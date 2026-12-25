@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg"><b>Download for Mac</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround-Setup.exe"><b>Download for Windows (beta)</b></a><br>
+  <b>Windows beta: coming soon</b><br>
   <sub>Mac: macOS 15 or later. The first launch needs <a href="#install-on-a-mac">an extra step</a>.</sub><br>
   <sub>Windows: Windows 11, or 64-bit Windows 10 version 2004 or later. Not yet tried on a real Windows PC.</sub>
 </p>
@@ -59,7 +59,7 @@ The Windows beta does most of this too. [What it lacks](#windows-beta) is listed
 ## Download
 
 - **Mac:** [MacSurround.dmg](https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg), always the newest version.
-- **Windows (beta):** [MacSurround-Setup.exe](https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround-Setup.exe), always the newest version. Read [what to expect](#windows-beta) first.
+- **Windows (beta):** coming soon. Read [what to expect](#windows-beta).
 
 ## Install on a Mac
 

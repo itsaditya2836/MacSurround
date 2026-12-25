@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MacSurround</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A free Mac app that turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MacSurround">
+<meta property="og:description" content="Turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.">
+<meta property="og:url" content="https://itsaditya2836.github.io/MacSurround/">
+<meta property="og:image" content="https://itsaditya2836.github.io/MacSurround/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The MacSurround window: a map of a room with Macs and a speaker around the listener">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://itsaditya2836.github.io/MacSurround/">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root { color-scheme: light dark; --page: #fff; --band: #f5f5f7; --text: #1d1d1f; --quiet: #62626a; --line: #d9d9de; --ring: #e9e9ed; --blue: #2a6bc7; --press: #215aab; --link: #1f5fb8 }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #161617; --band: #1f1f21; --text: #f5f5f7; --quiet: #a3a3ab; --line: #3a3a3e; --ring: #29292c; --link: #7fb2f7 }
+}
+* { box-sizing: border-box; min-width: 0 }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; overflow-x: clip }
+img { display: block; max-width: 100%; height: auto }
+a { color: var(--link); text-underline-offset: 3px }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px }
+h1, h2, h3, p, ul, ol { margin: 0 }
+h1 { font-size: clamp(44px, 7vw, 76px); line-height: 1.05; font-weight: 700; letter-spacing: -.025em }
+h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.12; font-weight: 700; letter-spacing: -.015em; text-wrap: balance }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 600 }
+.quiet { color: var(--quiet) }
+.small { font-size: 14px; line-height: 1.45; text-wrap: balance }
+.wrap { max-width: 1080px; margin-inline: auto; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)) }
+section { padding-block: clamp(52px, 6.6vw, 88px) }
+.band { background: var(--band) }
+
+header { position: relative; padding-top: clamp(40px, 4.5vw, 64px); text-align: center; overflow: clip }
+/* The rings of the app's room map, one for every metre from the listener. */
+.rings { position: absolute; left: 50%; bottom: 0; width: 2200px; height: 2200px; transform: translate(-50%, 46%); fill: none; stroke: var(--ring); stroke-width: 1.5 }
+header .wrap { position: relative }
+.icon { width: 96px; margin: 0 auto 12px }
+.lead { font-size: clamp(19px, 2.3vw, 24px); line-height: 1.38; max-width: 31em; margin: 16px auto 0; text-wrap: balance }
+.downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 28px; margin-top: 28px }
+.downloads > div { width: 272px }
+.button { display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 8px 20px; border-radius: 12px; font-weight: 600; text-decoration: none; background: var(--blue); color: #fff }
+a.button:hover { background: var(--press) }
+.soon { background: none; border: 1px solid var(--line); color: var(--quiet) }
+.downloads .small { margin-top: 9px }
+.shot { position: relative; max-width: 1120px; margin: clamp(12px, 3vw, 32px) auto 0; padding-inline: 4px }
+.shot img { width: 100% }
+.shot p { padding: 0 20px 44px }
+
+.row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px clamp(40px, 7vw, 96px); align-items: center }
+.flip { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) }
+.flip .words { order: 1 }
+.words p { margin-top: 18px; max-width: 32em }
+.own img { margin-inline: auto }
+/* A part of the main picture at its real shape. */
+.crop { position: relative; aspect-ratio: 1152 / 735; overflow: hidden; border-radius: 14px; border: 1px solid var(--line) }
+.crop img { position: absolute; max-width: none; width: 213.9%; left: -104.2%; top: -104.9% }
+
+.room { width: 100%; max-width: 560px; margin-inline: auto; overflow: visible; font-size: 15px; text-anchor: middle; fill: var(--text) }
+.room .r { fill: none; stroke: var(--line) }
+.room .screen { fill: var(--quiet) }
+.room .q { fill: var(--quiet); font-size: 14px }
+.room .n { font-weight: 600 }
+.room .k { fill: var(--band); stroke: var(--text); stroke-width: 2.5; stroke-linecap: round }
+.room .k.on { stroke: var(--link) }
+.room .n.on { fill: var(--link) }
+.room .path { stroke: var(--link); stroke-width: 1.5; stroke-dasharray: 1 7; stroke-linecap: round }
+.room .dot { fill: var(--link); opacity: 0 }
+/* All dots move at one speed. The farther ones leave first, and all arrive at the same moment. */
+@media (prefers-reduced-motion: no-preference) {
+  .room .dot { animation: 5s linear infinite }
+  .room .near { animation-name: near }
+  .room .mid { animation-name: mid }
+  .room .far { animation-name: far }
+}
+@keyframes near { 0%, 40.8% { transform: translate(var(--x), var(--y)); opacity: 0 } 43.8% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
+@keyframes mid { 0%, 25.1% { transform: translate(var(--x), var(--y)); opacity: 0 } 28.1% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
+@keyframes far { 0%, 20.0% { transform: translate(var(--x), var(--y)); opacity: 0 } 23.0% { opacity: 1 } 65% { transform: none; opacity: 1 } 72%, 100% { transform: none; opacity: 0 } }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px clamp(32px, 6vw, 88px) }
+.two h2 { font-size: clamp(26px, 2.7vw, 32px) }
+.two h2 + *, .two h3 + * { margin-top: 18px }
+section > .wrap > h2 + .two { margin-top: 36px }
+ol, ul { padding-left: 1.35em }
+li + li { margin-top: 10px }
+li::marker { color: var(--quiet) }
+ol + p { margin-top: 18px }
+
+footer { border-top: 1px solid var(--line); padding-block: 28px 40px }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center }
+footer a { padding-block: 8px }
+footer span { margin-right: auto }
+
+@media (max-width: 680px) {
+  .row, .two { grid-template-columns: minmax(0, 1fr) }
+  .flip .words { order: 0 }
+  .downloads > div { width: min(100%, 320px) }
+  .shot { padding: 0 }
+}
+</style>
+</head>
+<body>
+<header>
+  <svg class="rings" viewBox="-1100 -1100 2200 2200" aria-hidden="true"><circle r="220"/><circle r="440"/><circle r="660"/><circle r="880"/><circle r="1095"/></svg>
+  <div class="wrap">
+    <img class="icon" src="icon.png" width="256" height="256" alt="">
+    <h1>MacSurround</h1>
+    <p class="lead">Turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.</p>
+    <div class="downloads">
+      <div>
+        <a class="button" href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg">Download for Mac</a>
+        <p class="small quiet">macOS 15 or later. The first launch needs <a href="#first-launch">an extra step</a>.</p>
+      </div>
+      <div>
+        <span class="button soon">Windows: coming soon</span>
+        <p class="small quiet">A beta, not yet tried on a real Windows PC.</p>
+      </div>
+    </div>
+  </div>
+  <div class="shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="main-dark.png">
+      <img src="main-light.png" width="2464" height="1664" alt="The main window. A map of the room shows four Macs and a Bluetooth speaker around the listener, with a volume for each on the right.">
+    </picture>
+    <p class="small quiet">The Macs and speakers shown are examples.</p>
+  </div>
+</header>
+
+<main>
+  <section class="band">
+    <div class="wrap row">
+      <div class="words">
+        <h2>Every speaker plays its own part, in step</h2>
+        <p>Drag each speaker, and yourself, to your real places on the map. Each one then plays the part that fits: left, right, centre or behind you.</p>
+        <p>Speakers that are farther away play slightly earlier, so all the sound reaches you together. You can use up to five, counting the Mac that plays the movie.</p>
+      </div>
+      <svg class="room" viewBox="0 0 600 580" role="img" aria-label="A room seen from above. Five speakers stand around the listener: left, centre and right in front, two behind. Sound from the farthest ones leaves first, so all of it arrives together.">
+        <g class="r"><circle cx="300" cy="300" r="90"/><circle cx="300" cy="300" r="180"/><circle cx="300" cy="300" r="270"/></g>
+        <rect class="screen" x="190" y="22" width="220" height="7" rx="3.5"/><text class="q" x="300" y="50">Screen</text>
+        <line class="path" x1="300" y1="178" x2="300" y2="256"/>
+        <circle class="dot near" cx="300" cy="260" r="6" style="--x:-0px;--y:-84px"/>
+        <line class="path" x1="165" y1="187" x2="266" y2="272"/>
+        <circle class="dot mid" cx="269" cy="274" r="6" style="--x:-106px;--y:-89px"/>
+        <line class="path" x1="435" y1="187" x2="334" y2="272"/>
+        <circle class="dot mid" cx="331" cy="274" r="6" style="--x:106px;--y:-89px"/>
+        <line class="path" x1="169" y1="443" x2="270" y2="332"/>
+        <circle class="dot far" cx="273" cy="330" r="6" style="--x:-105px;--y:115px"/>
+        <line class="path" x1="431" y1="443" x2="330" y2="332"/>
+        <circle class="dot far" cx="327" cy="330" r="6" style="--x:105px;--y:115px"/>
+        <g class="k on"><rect x="281" y="86" width="38" height="27" rx="3.5"/><path d="M275 116h50"/></g>
+        <text class="n on" x="300" y="138">This Mac</text><text class="q" x="300" y="156">Centre</text>
+        <g class="k"><rect x="101" y="116" width="38" height="27" rx="3.5"/><path d="M95 146h50"/></g>
+        <text class="n" x="120" y="168">iMac</text><text class="q" x="120" y="186">Left</text>
+        <g class="k"><rect x="461" y="116" width="38" height="27" rx="3.5"/><path d="M455 146h50"/></g>
+        <text class="n" x="480" y="168">Mac mini</text><text class="q" x="480" y="186">Right</text>
+        <g class="k"><rect x="111" y="452" width="38" height="27" rx="3.5"/><path d="M105 482h50"/></g>
+        <text class="n" x="130" y="504">Living room Mac</text><text class="q" x="130" y="522">Rear left</text>
+        <g class="k"><rect x="457" y="449" width="26" height="36" rx="4"/><circle cx="470" cy="459" r="3.5"/><circle cx="470" cy="473" r="7"/></g>
+        <text class="n" x="470" y="504">Bluetooth speaker</text><text class="q" x="470" y="522">Rear right</text>
+        <g class="you"><circle cx="300" cy="290" r="9"/><path d="M282 318c0-11 8-16 18-16s18 5 18 16z"/></g>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap row flip">
+      <div class="words">
+        <h2>Bluetooth speakers join in</h2>
+        <p>A Bluetooth, USB, HDMI or headphone jack speaker connected to your Mac plays together with the Mac's own speakers. It gets its own place on the map and its own volume.</p>
+        <p>Bluetooth plays late, so the other speakers wait for it. With one of these, a single Mac is enough.</p>
+      </div>
+      <div class="crop">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="main-dark.png">
+          <img src="main-light.png" width="2464" height="1664" loading="lazy" alt="Part of the main window: the Bluetooth speaker on the map, and the list of speakers with their volumes.">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap row">
+      <div class="words">
+        <h2>Clearer voices, quieter nights</h2>
+        <p><b>Clearer voices</b> lifts speech over music and effects. <b>Night mode</b> softens loud scenes and lifts quiet ones.</p>
+        <p><b>Bass control</b> sends the deep sound to the speaker that handles it best.</p>
+        <p>The volumes, voices and night mode are in the menu bar too, so the movie can stay full screen.</p>
+      </div>
+      <picture class="own">
+        <source media="(prefers-color-scheme: dark)" srcset="menu-dark.png">
+        <img src="menu-light.png" width="366" height="565" loading="lazy" alt="The menu bar panel, with a volume for every speaker, clearer voices and night mode.">
+      </picture>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap row flip">
+      <div class="words">
+        <h2>Only your own Macs can play</h2>
+        <p>The first time a Mac connects, the speaker Mac shows a four-digit PIN. Type it once on the other Mac, and the two know each other from then on.</p>
+        <p class="quiet">The PIN decides who can play. The sound itself is not encrypted.</p>
+      </div>
+      <picture class="own">
+        <source media="(prefers-color-scheme: dark)" srcset="pin-dark.png">
+        <img src="pin-light.png" width="404" height="297" loading="lazy" alt="A small window on a speaker Mac. It says MacBook Air wants to connect, and shows the PIN 4827.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="band" id="first-launch">
+    <div class="wrap two">
+      <div>
+        <h2>First launch on a Mac</h2>
+        <ol>
+          <li>Open the DMG and drag the app to <b>Applications</b>.</li>
+          <li>Open the app. macOS says it cannot check it, because it is not registered with Apple. Click <b>Done</b>.</li>
+          <li>Open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+          <li>Allow what macOS asks for: finding devices on your network, and recording this Mac's sound so it can be sent to the others.</li>
+        </ol>
+        <p class="quiet">Steps 2 and 3 are needed once for each new version, on each Mac.</p>
+      </div>
+      <div>
+        <h2>Then play a movie</h2>
+        <ol>
+          <li>On each speaker Mac, choose <b>Use as speaker</b>.</li>
+          <li>On the Mac with the movie, choose <b>Play from this Mac</b> and click <b>Add</b> beside each speaker.</li>
+          <li>The first time, type the PIN that the speaker Mac shows.</li>
+          <li>Drag everything on the map to where it really is, including <b>You</b>.</li>
+          <li>Click <b>Start</b> and play your movie.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap two">
+      <div>
+        <h2>What you need</h2>
+        <ul>
+          <li>Macs with macOS 15 Sequoia or later, with Apple silicon or Intel.</li>
+          <li>The app on every Mac, both the one that plays the movie and the ones used as speakers.</li>
+          <li>All of them on the same Wi-Fi network.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Known limits</h2>
+        <ul>
+          <li>The sound runs slightly behind the picture: about 0.16 seconds with the normal setting, and usually more with Bluetooth.</li>
+          <li>Surround is made from the movie's stereo sound. Real 5.1 sound is not used.</li>
+          <li>The sound sent between Macs is not encrypted. Someone on the same network could listen in.</li>
+          <li>Netflix and Apple TV have not been confirmed to work.</li>
+          <li>It has not been tested on macOS 15 or on a real Intel Mac.</li>
+          <li>AirPlay speakers cannot be used, because they play about two seconds late.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="small">
+  <div class="wrap">
+    <span class="quiet">MacSurround is free and open source.</span>
+    <a href="https://github.com/itsaditya2836/MacSurround">Code on GitHub</a>
+    <a href="https://github.com/itsaditya2836/MacSurround/blob/main/docs/guide.md">Guide</a>
+    <a href="https://github.com/itsaditya2836/MacSurround/blob/main/LICENSE">MIT License</a>
+  </div>
+</footer>
+</body>
+</html>
