@@ -13,6 +13,14 @@ Position sets each Mac's part, volume and timing. The playing Mac can sit anywhe
 
 Click a Mac to open its settings. **All Macs** turns every Mac up or down together. Closing the window does not stop the sound: the menu bar icon has the same controls, and **Quit**.
 
+## Sound
+
+These are off until you turn them on. They work on the playing Mac, so the speaker Macs do not need this version.
+
+- **Clearer voices** lifts speech over music and effects. It looks for sound in the middle of the stereo picture, so music that is also in the middle is lifted too.
+- **Night mode** softens loud scenes and lifts quiet ones.
+- **Deep sound from** sends the bass to one Mac. **Play bass test** plays a low sweep from each Mac in turn, so you can choose by ear. If that Mac goes offline, every Mac plays the bass until it is back.
+
 ## Check it
 
 - **Test sound** chirps from one Mac, so you can tell which is which.
@@ -25,4 +33,4 @@ Click a Mac to open its settings. **All Macs** turns every Mac up or down togeth
 - Use built-in or wired speakers. Bluetooth adds its own delay.
 - Sound runs about as far behind the picture as the Delay setting.
 
-`swift test -c release -Xswiftc -enable-testing` runs the timing and room tests.
+`swift test -c release -Xswiftc -enable-testing` runs the timing, room and sound tests.

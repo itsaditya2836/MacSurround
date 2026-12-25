@@ -19,6 +19,12 @@ struct MenuBarView: View {
                 ForEach(source.room.speakers.filter { !source.isOffline($0.name) }) { speaker in
                     volume(speaker.name, source.binding(for: speaker).volume)
                 }
+                Divider()
+                VStack(spacing: 10) {
+                    VoicesPicker(voices: $source.room.voices)
+                    NightSwitch(isOn: $source.room.nightMode)
+                }
+                .labeledContentStyle(SpreadRow())
             case .speaker:
                 header(speaker.statusTitle, speaker.name) { SpeakerButton(engine: speaker) }
                 if let message = speaker.message { problem(message) }

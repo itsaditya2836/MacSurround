@@ -27,6 +27,8 @@ struct RoomPanel: View {
                     }
                     header("Nearby").padding(.top, 14)
                     nearby
+                    header("Sound").padding(.top, 14)
+                    SoundSettingsView(engine: engine).padding(.horizontal, 10)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -169,7 +171,7 @@ private struct ThisMacSettings: View {
         Text("Lower keeps the sound closer to the picture. Raise it if you hear gaps.").hint()
         FullMixSwitch(isOn: $engine.room.source.fullMix)
         Button { engine.identify(nil) } label: { Text("Test sound").frame(maxWidth: .infinity) }
-            .disabled(!engine.running || engine.measuring != nil)
+            .disabled(!engine.running || engine.measuring != nil || engine.bassTesting != nil)
             .help(engine.running ? "Plays three chirps from this Mac" : "Click Start first")
     }
 
@@ -191,7 +193,7 @@ private struct SpeakerSettings: View {
     @State private var showDetails = false
 
     private var connected: Bool { engine.isConnected(speaker.name) }
-    private var canTest: Bool { connected && engine.measuring == nil }
+    private var canTest: Bool { connected && engine.measuring == nil && engine.bassTesting == nil }
 
     var body: some View {
         if engine.isOffline(speaker.name) {
@@ -265,7 +267,7 @@ private struct FullMixSwitch: View {
     }
 }
 
-private extension Text {
+extension Text {
     func hint() -> some View {
         font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }

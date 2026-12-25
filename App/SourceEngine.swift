@@ -38,6 +38,10 @@ final class SourceEngine: ObservableObject {
         var delayMs = 160.0
         /// "All Macs": turns every Mac up or down together, on top of its own volume.
         var master = 1.0
+        var voices = SoundSettings.Voices.off
+        var nightMode = false
+        /// The Mac that plays the deep sound for all of them: nil is every Mac, an empty name is this Mac.
+        var deepFrom: String?
 
         init() {}
 
@@ -49,6 +53,10 @@ final class SourceEngine: ObservableObject {
             delayMs = try c.decode(Double.self, forKey: .delayMs)
             // Rooms saved by version 0.4 and earlier do not have it.
             master = try c.decodeIfPresent(Double.self, forKey: .master) ?? 1
+            // Added in version 0.6.
+            voices = (try? c.decode(SoundSettings.Voices.self, forKey: .voices)) ?? .off
+            nightMode = try c.decodeIfPresent(Bool.self, forKey: .nightMode) ?? false
+            deepFrom = try c.decodeIfPresent(String.self, forKey: .deepFrom)
         }
     }
 
@@ -77,6 +85,11 @@ final class SourceEngine: ObservableObject {
     /// The Mac being measured, if any.
     @Published private(set) var measuring: String?
     @Published private(set) var results: [String: SyncTest.Result] = [:]
+    /// The Mac playing the bass test now. An empty name is this Mac.
+    @Published private(set) var bassTesting: String?
+    /// The chosen speaker Mac has a steady connection, so it can play the deep sound for the others.
+    @Published private(set) var deepSpeakerReady = false
+    private var deepGuard = DeepSoundGuard()
 
     var nearby: [String] { found.keys.filter { name in !room.speakers.contains { $0.name == name } }.sorted() }
 
@@ -108,19 +121,27 @@ final class SourceEngine: ObservableObject {
         var link: SpeakerLink
         var output: Room.Output
         var trimNs: Int64
+        var deepLevel: Float
     }
     private enum Test: Equatable {
         case none
         case sync(String)
         case identify(String?)
+        /// The number tells one sweep from the next.
+        case bass(String, Int)
     }
     private struct Live {
         var delayNs: Int64 = 160_000_000
         var source = Mix(left: 1, right: 1, stereo: true)
         var sourceDelayNs: Int64 = 0
+        var sourceLevel: Float = 1
+        var sourceDeepLevel: Float = 0
+        var sound = SoundSettings()
         var feeds: [Feed] = []
         var test = Test.none
         var peak: Float = 0
+        /// Power captured, and power played on this Mac, since the last log line.
+        var heard = 0.0, played = 0.0, blocks = 0.0
     }
     private let lock = Lock()
     private var live = Live()
@@ -142,6 +163,7 @@ final class SourceEngine: ObservableObject {
     /// Playback numbers for troubleshooting: `log stream --level debug --predicate 'subsystem == "local.macsurround.app"'`
     private let log = Logger(subsystem: "local.macsurround.app", category: "playback")
     private var ticks = 0
+    private var sweeps = 0
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
@@ -196,25 +218,55 @@ final class SourceEngine: ObservableObject {
     }
 
     func remove(_ name: String) {
-        room.speakers.removeAll { $0.name == name }
+        var changed = room
+        changed.speakers.removeAll { $0.name == name }
+        if changed.deepFrom == name { changed.deepFrom = nil }
+        room = changed
         links[name] = nil
         status[name] = nil
         results[name] = nil
         publish()
     }
 
+    /// The one Mac playing the deep sound now, or nil while every Mac plays its own.
+    var deepSoundFrom: String? {
+        guard let chosen = room.deepFrom, room.speakers.contains(where: { isConnected($0.name) }) else { return nil }
+        return chosen.isEmpty || (deepSpeakerReady && isConnected(chosen)) ? chosen : nil
+    }
+
+    /// Follows the chosen Mac's connection, so the deep sound never disappears with it.
+    private func checkDeepSpeaker() {
+        let before = deepSoundFrom
+        let name = room.deepFrom ?? ""
+        let heard = name.isEmpty || links[name] == nil ? nil : status[name]?.lastHeard.timeIntervalSinceReferenceDate
+        deepGuard.update(now: Date().timeIntervalSinceReferenceDate, lastHeard: heard)
+        if deepGuard.isReady != deepSpeakerReady { deepSpeakerReady = deepGuard.isReady }
+        if deepSoundFrom != before { publish() }
+    }
+
     /// Hands the current settings to the capture queue.
     private func publish() {
         let outputs = self.outputs
+        let deepMac = deepSoundFrom
+        // Only the Macs that are playing count: they are the ones losing their deep sound.
+        let playing = [outputs[0]] + zip(room.speakers, outputs.dropFirst()).filter { isConnected($0.0.name) }.map(\.1)
+        let boost = Room.deepLevel(replacing: playing)
+        func deepLevel(_ name: String, _ o: Room.Output) -> Float { name == deepMac ? o.level * boost : 0 }
         var feeds: [Feed] = []
         for (p, o) in zip(room.speakers, outputs.dropFirst()) {
-            if let link = links[p.name] { feeds.append(Feed(link: link, output: o, trimNs: Int64(p.trimMs * 1e6))) }
+            if let link = links[p.name] {
+                feeds.append(Feed(link: link, output: o, trimNs: Int64(p.trimMs * 1e6), deepLevel: deepLevel(p.name, o)))
+            }
         }
+        let sound = SoundSettings(voices: room.voices, nightMode: room.nightMode, splitsDeep: deepMac != nil)
         let delay = Int64(room.delayMs * 1e6)
         lock.sync {
             live.delayNs = delay
             live.source = outputs[0].mix
             live.sourceDelayNs = outputs[0].delayNs
+            live.sourceLevel = outputs[0].level
+            live.sourceDeepLevel = deepLevel("", outputs[0])
+            live.sound = sound
             live.feeds = feeds
         }
     }
@@ -254,7 +306,9 @@ final class SourceEngine: ObservableObject {
             retryAfter[name] = Date().addingTimeInterval(5)
             links[name] = SpeakerLink(name: name, endpoint: endpoint, queue: network, onStats: { [weak self] s in
                 guard let self, self.links[name] != nil else { return }
+                let isNew = !self.isConnected(name)
                 self.status[name] = Status(stats: s, lastHeard: Date())
+                if isNew { self.publish() }
             }, onFailure: { [weak self] _ in
                 self?.links[name] = nil
                 self?.status[name] = nil
@@ -300,6 +354,12 @@ final class SourceEngine: ObservableObject {
         meter.level = 0
         waitingSince = nil
         hearsNothing = false
+        if bassTesting != nil {
+            bassTesting = nil
+            lock.sync { live.test = .none }
+        }
+        deepGuard = DeepSoundGuard()
+        deepSpeakerReady = false
     }
 
     private func restartAudio() {
@@ -325,6 +385,8 @@ final class SourceEngine: ObservableObject {
         let player = self.player
         let mixer = Mixer()
         var blocker: Blocker?
+        var processor: SoundProcessor?
+        var sweep = (number: 0, start: Int64(0))
 
         try tap.start { [weak self, weak tap] samples, time in
             guard let self, let tap else { return }
@@ -337,30 +399,54 @@ final class SourceEngine: ObservableObject {
                 return self.live
             }
             let rate = blocks.sampleRate
-            let silence = [Int16](repeating: 0, count: framesPerBlock * 2)
+            let processing = processor ?? SoundProcessor(sampleRate: rate)
+            processor = processing
 
             blocks.push(samples, hostTime: time) { index, captured, slice in
                 func block(_ samples: [Int16], extra: Int64) -> AudioBlock {
                     AudioBlock(session: session, index: index, playTime: captured + live.delayNs + extra,
                                sampleRate: UInt32(rate), samples: samples)
                 }
+                // Runs during the test sounds too, so the movie carries on smoothly after them.
+                let sound = processing.process(slice, live.sound)
+                /// During a test sound the movie fades out under it, and back in afterwards.
+                func faded(_ mixer: Mixer, _ test: [Int16]? = nil) -> [Int16] {
+                    let movie = mixer.apply(Mix(left: 0, right: 0), to: sound)
+                    guard let test else { return movie }
+                    return zip(movie, test).map { Int16(clamping: Int($0) + Int($1)) }
+                }
                 switch live.test {
                 case .none:
-                    player.insert(block(mixer.apply(live.source, to: slice), extra: live.sourceDelayNs))
+                    let mine = mixer.apply(live.source, to: sound, deepLevel: live.sourceDeepLevel)
+                    player.insert(block(mine, extra: live.sourceDelayNs))
+                    let heard = slice.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(slice.count)
+                    let played = mine.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(mine.count) / (32_767 * 32_767)
+                    self.lock.sync {
+                        self.live.heard += heard
+                        self.live.played += played
+                        self.live.blocks += 1
+                    }
                     for f in live.feeds {
-                        f.link.send(block(f.link.mixer.apply(f.output.mix, to: slice), extra: f.output.delayNs + f.trimNs))
+                        f.link.send(block(f.link.mixer.apply(f.output.mix, to: sound, deepLevel: f.deepLevel), extra: f.output.delayNs + f.trimNs))
                     }
                 case .sync(let name):
                     // Distance is left out here: the Macs are side by side while measuring.
-                    player.insert(block(SyncTest.block(index, .source, sampleRate: rate), extra: 0))
+                    player.insert(block(faded(mixer, SyncTest.block(index, .source, sampleRate: rate)), extra: 0))
                     for f in live.feeds {
-                        f.link.send(block(f.link.name == name ? SyncTest.block(index, .speaker, sampleRate: rate) : silence, extra: f.trimNs))
+                        f.link.send(block(faded(f.link.mixer, f.link.name == name ? SyncTest.block(index, .speaker, sampleRate: rate) : nil), extra: f.trimNs))
                     }
                 case .identify(let name):
                     let chirp = SyncTest.block(index, .source, sampleRate: rate)
-                    player.insert(block(name == nil ? chirp : silence, extra: live.sourceDelayNs))
+                    player.insert(block(faded(mixer, name == nil ? chirp : nil), extra: live.sourceDelayNs))
                     for f in live.feeds {
-                        f.link.send(block(f.link.name == name ? chirp : silence, extra: f.output.delayNs + f.trimNs))
+                        f.link.send(block(faded(f.link.mixer, f.link.name == name ? chirp : nil), extra: f.output.delayNs + f.trimNs))
+                    }
+                case .bass(let name, let number):
+                    if sweep.number != number { sweep = (number, index) }
+                    func bass(_ level: Float) -> [Int16] { BassTest.block(index - sweep.start, level: level, sampleRate: rate) }
+                    player.insert(block(faded(mixer, name.isEmpty ? bass(live.sourceLevel) : nil), extra: live.sourceDelayNs))
+                    for f in live.feeds {
+                        f.link.send(block(faded(f.link.mixer, f.link.name == name ? bass(f.output.level) : nil), extra: f.output.delayNs + f.trimNs))
                     }
                 }
             }
@@ -395,6 +481,7 @@ final class SourceEngine: ObservableObject {
             publish()
         }
         connect()
+        checkDeepSpeaker()
     }
 
     private func logPlayback() {
@@ -405,7 +492,13 @@ final class SourceEngine: ObservableObject {
         for (i, p) in room.speakers.enumerated() {
             if let s = status[p.name]?.stats { line("speaker \(i + 1)", s) }
         }
-        log.debug("level \(self.meter.level, format: .fixed(precision: 3))")
+        log.debug("sound: voices \(self.room.voices.rawValue, privacy: .public) night \(self.room.nightMode) split \(self.deepSoundFrom != nil)")
+        let (heard, played) = lock.sync { () -> (Double, Double) in
+            defer { (live.heard, live.played, live.blocks) = (0, 0, 0) }
+            func db(_ power: Double) -> Double { 10 * log10(power / max(live.blocks, 1) + 1e-12) }
+            return (db(live.heard), db(live.played))
+        }
+        log.debug("captured \(heard, format: .fixed(precision: 1)) dB, played \(played, format: .fixed(precision: 1)) dB")
     }
 
     // MARK: Tests
@@ -418,6 +511,30 @@ final class SourceEngine: ObservableObject {
         lock.sync { live.test = .identify(name) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.lock.sync { self?.live.test = .none }
+        }
+    }
+
+    /// Plays a low sweep from this Mac and then from each connected one, so you can hear which has the best bass.
+    func playBassTest() {
+        guard running, !testing else { return }
+        bassStep([""] + room.speakers.map(\.name).filter(isConnected))
+    }
+
+    private func bassStep(_ macs: [String]) {
+        guard let name = macs.first else {
+            bassTesting = nil
+            lock.sync { live.test = .none }
+            return
+        }
+        sweeps += 1
+        let number = sweeps
+        bassTesting = name
+        lock.sync { live.test = .bass(name, number) }
+        // The delay to the speakers is about the same for every step, so the name stays with the sound.
+        DispatchQueue.main.asyncAfter(deadline: .now() + BassTest.seconds + 0.6) { [weak self] in
+            // Stopped, or stopped and started again, in the meantime.
+            guard let self, self.bassTesting != nil, self.sweeps == number else { return }
+            self.bassStep(macs.dropFirst().filter { self.isConnected($0) })
         }
     }
 
