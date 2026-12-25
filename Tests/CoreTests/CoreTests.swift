@@ -18,7 +18,7 @@ final class CoreTests: XCTestCase {
         let block = AudioBlock(session: 7, index: 99, playTime: 123_456_789, sampleRate: 48_000,
                                samples: (0..<480).map { Int16($0 * 50 - 12_000) })
         let stats = SpeakerStats(roundTripMs: 1, errorMs: -0.5, bufferedMs: 30, missingBlocks: 2, lateBlocks: 3)
-        for p in [Packet.hello, .audio(block), .ping(t1: 5), .pong(t1: 1, t2: 2, t3: 3), .stats(stats)] {
+        for p in [Packet.bye, .audio(block), .ping(t1: 5), .pong(t1: 1, t2: 2, t3: 3), .stats(stats)] {
             XCTAssertEqual(Packet(p.encoded()), p)
             XCTAssertLessThan(p.encoded().count, 1_400)
         }

@@ -9,7 +9,15 @@ final class SpeakerEngine: ObservableObject {
     @Published var message: String?
     @Published var stats: SpeakerStats?
 
+    /// A Mac that wants to pair, and the PIN to type on it.
+    struct Visitor: Equatable {
+        var name: String
+        var pin: Int
+    }
+    @Published private(set) var visitor: Visitor?
+
     let name = Host.current().localizedName ?? "Mac"
+    let pairings: Pairings
 
     private let network = DispatchQueue(label: "network", qos: .userInteractive)
     private let player = Player()
@@ -19,18 +27,42 @@ final class SpeakerEngine: ObservableObject {
     private var watcher: OutputWatcher?
     private var activity: NSObjectProtocol?
 
+    /// One Mac, or anything else on the network, talking to this one.
+    private final class Guest {
+        let connection: NWConnection
+        /// Its address, without the port.
+        let host: String
+        /// When it last said something that made sense.
+        var lastHeard = nowNs()
+        var opening: ConnectionAnswer?
+        var channel: PairedChannel?
+
+        init(_ connection: NWConnection) {
+            self.connection = connection
+            if case .hostPort(let host, _) = connection.endpoint { self.host = "\(host)" } else { host = "\(connection.endpoint)" }
+        }
+
+        func send(_ data: Data) { connection.send(content: data, completion: .idempotent) }
+    }
+    private static let maxGuests = 16
+
     // Used only on `network`.
-    private var source: NWConnection?
-    private var lastHeard: Int64 = 0
+    private var guests: [Guest] = []
+    /// The Mac whose sound is playing.
+    private var source: Guest?
+    private var pairing: (guest: Guest, answer: PairingAnswer, until: Int64)?
+    private var gate = PairingGate()
     private var ticks = 0
     private var timer: DispatchSourceTimer?
+
+    init(pairings: Pairings = .shared) { self.pairings = pairings }
 
     func start() {
         guard !running else { return }
         message = nil
         do {
             let listener = try NWListener(using: udpParameters())
-            listener.service = NWListener.Service(name: name, type: serviceType)
+            listener.service = NWListener.Service(name: name, type: serviceType, txtRecord: NWTXTRecord(ServiceInfo(id: pairings.id).record))
             listener.newConnectionHandler = { [weak self] in self?.accept($0) }
             listener.stateUpdateHandler = { [weak self] state in
                 switch state {
@@ -72,12 +104,41 @@ final class SpeakerEngine: ObservableObject {
         listener = nil
         output?.stop()
         output = nil
-        network.sync { drop() }
+        network.sync {
+            endPairing(.refused)
+            drop()
+            guests.forEach { $0.connection.cancel() }
+            guests = []
+            // Whoever turns the speaker off and on again is at this Mac.
+            gate = PairingGate()
+        }
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
         running = false
         playing = false
         stats = nil
+        visitor = nil
+    }
+
+    /// "Don't Allow".
+    func refuseVisitor() {
+        visitor = nil
+        network.async {
+            guard let p = self.pairing, !p.answer.finished else { return }
+            self.gate.refuse([p.answer.id.hex, p.guest.host], now: nowNs())
+            self.endPairing(.refused)
+        }
+    }
+
+    /// Ends its connection too. It needs a PIN to come back.
+    func forget(_ id: DeviceID) {
+        pairings.forget(id)
+        network.async {
+            if self.source?.opening?.other == id {
+                self.drop()
+                self.showStopped()
+            }
+        }
     }
 
     private func startOutput() throws {
@@ -88,59 +149,178 @@ final class SpeakerEngine: ObservableObject {
         self.output = output
     }
 
+    // MARK: On `network`
+
     private func accept(_ connection: NWConnection) {
-        // One source at a time. A new one can take over once the old one goes quiet.
-        guard source == nil else {
-            connection.cancel()
-            return
+        if guests.count >= Self.maxGuests, let oldest = guests.filter({ $0 !== source && $0 !== pairing?.guest }).min(by: { $0.lastHeard < $1.lastHeard }) {
+            remove(oldest)
         }
-        clock.reset()
-        player.reset()
-        source = connection
-        lastHeard = nowNs()
-        ticks = 0
-        receive(on: connection)
+        let guest = Guest(connection)
+        guests.append(guest)
+        receive(from: guest)
         connection.start(queue: network)
     }
 
+    private func remove(_ guest: Guest) {
+        guest.connection.cancel()
+        guests.removeAll { $0 === guest }
+    }
+
+    /// Stops playing for the current source.
     private func drop() {
-        source?.cancel()
+        if let source {
+            source.connection.finish(with: source.channel?.wrap(.bye))
+            guests.removeAll { $0 === source }
+        }
         source = nil
         clock.reset()
         player.reset()
     }
 
-    private func receive(on connection: NWConnection) {
-        connection.receiveMessage { [weak self, weak connection] data, _, _, error in
-            let t4 = nowNs()
-            guard let self, let connection, connection === self.source else { return }
-            if let data, let packet = Packet(data) {
-                self.lastHeard = t4
-                switch packet {
-                case .audio(let block): self.player.insert(block)
-                case .pong(let t1, let t2, let t3): self.clock.add(t1: t1, t2: t2, t3: t3, t4: t4)
-                default: break
-                }
-            }
-            if error == nil { self.receive(on: connection) }
+    private func showStopped() {
+        DispatchQueue.main.async {
+            self.playing = false
+            self.stats = nil
         }
     }
 
-    private func tick() {
-        guard let source else { return }
-        if nowNs() - lastHeard > 3_000_000_000 {
+    private func receive(from guest: Guest) {
+        guest.connection.receiveMessage { [weak self, weak guest] data, _, _, error in
+            let t4 = nowNs()
+            guard let self, let guest, self.guests.contains(where: { $0 === guest }) else { return }
+            if let data {
+                if guest === self.source { self.play(data, from: guest, t4) } else { self.answer(data, to: guest, t4) }
+            }
+            if error == nil { self.receive(from: guest) }
+        }
+    }
+
+    /// From the Mac that is playing here. Anything it did not send itself is ignored.
+    private func play(_ data: Data, from guest: Guest, _ t4: Int64) {
+        guard let packet = guest.channel?.unwrap(data) else { return }
+        guest.lastHeard = t4
+        switch packet {
+        case .audio(let block): player.insert(block)
+        case .pong(let t1, let t2, let t3): clock.add(t1: t1, t2: t2, t3: t3, t4: t4)
+        case .bye:
             drop()
+            showStopped()
+        default: break
+        }
+    }
+
+    /// From anyone who has not proved who they are.
+    private func answer(_ data: Data, to guest: Guest, _ now: Int64) {
+        if Message.isFromOldVersion(data) {
             DispatchQueue.main.async {
-                self.playing = false
-                self.stats = nil
+                guard self.running, self.message == nil else { return }
+                let text = "A Mac with an older version of MacSurround tried to play here. Update MacSurround on that Mac."
+                self.message = text
+                // It tries every few seconds, so this comes back for as long as it matters.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.message == text { self.message = nil } }
             }
             return
         }
-        source.send(content: Packet.ping(t1: nowNs()).encoded(), completion: .idempotent)
+        switch Message(data)?.kind {
+        case .hello:
+            if let opening = guest.opening, opening.isRepeat(data) { return guest.send(opening.challenge) }
+            switch ConnectionAnswer.open(data, me: pairings.id, key: pairings.key) {
+            case .known(let opening):
+                guest.opening = opening
+                guest.lastHeard = now
+                guest.send(opening.challenge)
+            case .unknown(let reply):
+                guest.send(reply)
+            case nil:
+                break
+            }
+        case .proof:
+            // The pairing may have been forgotten since.
+            guard let opening = guest.opening, pairings.key(for: opening.other) != nil, let channel = opening.channel(for: data) else { return }
+            // One source at a time. Another Mac can take over once this one goes quiet, and the same Mac at any time,
+            // because it may have restarted.
+            if let source, source.opening?.other != opening.other { return }
+            drop()
+            guest.channel = channel
+            guest.lastHeard = now
+            source = guest
+            ticks = 0
+        case .pairStep, .pairCancel:
+            pair(data, guest, now)
+        default:
+            break
+        }
+    }
+
+    private func pair(_ data: Data, _ guest: Guest, _ now: Int64) {
+        if let p = pairing, p.guest === guest {
+            if p.answer.isCancelled(by: data) { return endPairing(nil) }
+            let (reply, event) = p.answer.receive(data)
+            if let reply {
+                guest.lastHeard = now
+                guest.send(reply)
+            }
+            switch event {
+            case .paired(let mac):
+                gate.succeeded()
+                pairings.add(mac)
+                show(nil)
+            case .failed:
+                gate.failed(now: now)
+                // The other Mac asks for a new PIN at once, so the window stays for it.
+                network.asyncAfter(deadline: .now() + 1) { if self.pairing?.answer.finished != false { self.show(nil) } }
+            case nil:
+                break
+            }
+            if reply != nil { return }
+        }
+        guard let (session, id) = PairingAnswer.request(in: data) else { return }
+        if gate.isRefused([id.hex, guest.host], now: now) { return guest.send(PairingAnswer.refusal(session, .refused)) }
+        let wait = gate.wait(now: now)
+        if wait > 0 { return guest.send(PairingAnswer.refusal(session, .wait, seconds: wait)) }
+        if let p = pairing, !p.answer.finished {
+            // The same Mac starting over may replace its own request, for example after its app was closed.
+            guard p.answer.id == id, p.guest.host == guest.host else { return guest.send(PairingAnswer.refusal(session, .busy)) }
+            endPairing(nil)
+        }
+        if let source, source.opening?.other != id { return guest.send(PairingAnswer.refusal(session, .busy)) }
+        guard let answer = PairingAnswer(data, id: pairings.id, name: name) else { return }
+        guest.lastHeard = now
+        pairing = (guest, answer, now + PairingGate.lifetime)
+        guest.send(answer.firstAnswer)
+        show(Visitor(name: answer.name, pin: answer.pin))
+    }
+
+    /// Puts the PIN away. It is never used again.
+    private func endPairing(_ reason: PairingFailure?) {
+        guard let p = pairing, !p.answer.finished else { return }
+        // Giving up halfway through the proof counts as a wrong PIN.
+        if p.answer.begun { gate.failed(now: nowNs()) }
+        let refusal = p.answer.end(reason ?? .expired)
+        if reason != nil { p.guest.send(refusal) }
+        show(nil)
+    }
+
+    private func show(_ visitor: Visitor?) {
+        DispatchQueue.main.async { self.visitor = self.running ? visitor : nil }
+    }
+
+    private func tick() {
+        let now = nowNs()
+        if let p = pairing, now > p.until || now - p.guest.lastHeard > 10_000_000_000 { endPairing(.expired) }
+        for g in guests where g !== source && now - g.lastHeard > 12_000_000_000 { remove(g) }
+
+        guard let source, let channel = source.channel else { return }
+        if now - source.lastHeard > 3_000_000_000 {
+            drop()
+            showStopped()
+            return
+        }
+        source.send(channel.wrap(.ping(t1: nowNs())))
         ticks += 1
         if ticks % 5 == 0 {
             let s = player.stats(roundTripMs: clock.roundTripMs)
-            source.send(content: Packet.stats(s).encoded(), completion: .idempotent)
+            source.send(channel.wrap(.stats(s)))
             DispatchQueue.main.async {
                 guard self.running else { return }
                 self.stats = s

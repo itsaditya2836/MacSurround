@@ -40,6 +40,7 @@ struct SpeakerView: View {
 /// The right panel of a speaker Mac: how to play sound on it, and how well that is going.
 struct SpeakerPanel: View {
     @ObservedObject var engine: SpeakerEngine
+    let forget: (DeviceID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -49,7 +50,8 @@ struct SpeakerPanel: View {
                     VStack(alignment: .leading, spacing: 8) {
                         PanelStep(number: 1, text: "Open MacSurround on the Mac with the movie.")
                         PanelStep(number: 2, text: "Choose “Play from this Mac” there.")
-                        PanelStep(number: 3, text: "Add this Mac to the room and click Start.")
+                        PanelStep(number: 3, text: "Add this Mac to the room there.")
+                        PanelStep(number: 4, text: "The first time, enter the PIN that appears here.")
                     }
                     .padding(.horizontal, 10)
                     PanelHeader("Connection").padding(.top, 20)
@@ -61,6 +63,7 @@ struct SpeakerPanel: View {
                         }
                     }
                     .padding(.horizontal, 10)
+                    PairedMacs(pairings: engine.pairings, forget: forget)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 18)
@@ -90,7 +93,7 @@ extension SpeakerEngine {
     var statusDetail: String {
         if !running { return "Turn it on to let another Mac play sound here." }
         if playing { return "Sound is coming from another Mac." }
-        return "Any Mac on your network can play sound here while this is on."
+        return "Your paired Macs can play sound here."
     }
 }
 

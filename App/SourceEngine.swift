@@ -5,6 +5,22 @@ import os
 
 let serviceType = "_macsurround._udp"
 
+/// What a speaker Mac says about itself on the network. Anyone can claim anything here: only the pairing proves it.
+struct ServiceInfo {
+    var id: DeviceID?
+    var version = Int(protocolVersion)
+
+    init(id: DeviceID?) { self.id = id }
+
+    init(_ record: [String: String]) {
+        id = record["id"].flatMap(DeviceID.init(hex:))
+        // Version 0.6 and earlier say nothing.
+        version = record["v"].flatMap(Int.init) ?? 1
+    }
+
+    var record: [String: String] { ["id": id?.hex ?? "", "v": "\(version)"] }
+}
+
 func udpParameters() -> NWParameters {
     let p = NWParameters.udp
     p.serviceClass = .interactiveVoice
@@ -73,8 +89,18 @@ final class SourceEngine: ObservableObject {
             publish()
         }
     }
+    struct Found {
+        var endpoint: NWEndpoint
+        var info: ServiceInfo
+    }
+
     /// Macs on the network that are ready to be speakers.
-    @Published private(set) var found: [String: NWEndpoint] = [:]
+    @Published private(set) var found: [String: Found] = [:]
+    /// Paired as far as this Mac knows, but the other one asked for a PIN.
+    @Published private(set) var forgottenBy: Set<DeviceID> = []
+    /// The sheet that asks for a PIN.
+    @Published var pairingSession: PairingSession?
+    let pairings: Pairings
     @Published private(set) var status: [String: Status] = [:]
     @Published private(set) var running = false
     @Published var message: String?
@@ -113,7 +139,22 @@ final class SourceEngine: ObservableObject {
     func state(of name: String) -> String {
         if isConnected(name) { return "Connected" }
         if isOffline(name) { return "Offline" }
-        return running ? "Connecting…" : "Ready"
+        switch obstacle(name) {
+        case .needsPairing: return "Needs pairing"
+        case .needsUpdate: return "Update MacSurround on that Mac"
+        case .thisMacNeedsUpdate: return "Update MacSurround on this Mac"
+        case nil: return running ? "Connecting…" : "Ready"
+        }
+    }
+
+    /// Why a Mac on the network cannot play yet.
+    enum Obstacle { case needsPairing, needsUpdate, thisMacNeedsUpdate }
+
+    func obstacle(_ name: String) -> Obstacle? {
+        guard !isConnected(name), let info = found[name]?.info else { return nil }
+        if info.version > Int(protocolVersion) { return .thisMacNeedsUpdate }
+        guard info.version == Int(protocolVersion), let id = info.id else { return .needsUpdate }
+        return pairings.key(for: id) == nil || forgottenBy.contains(id) ? .needsPairing : nil
     }
 
     // What the capture queue needs, copied under a lock so it never reads half-changed settings.
@@ -146,6 +187,7 @@ final class SourceEngine: ObservableObject {
     private let lock = Lock()
     private var live = Live()
 
+    private var pairingsWatch: AnyCancellable?
     private var browser: NWBrowser?
     private var links: [String: SpeakerLink] = [:]
     private var retryAfter: [String: Date] = [:]
@@ -165,12 +207,14 @@ final class SourceEngine: ObservableObject {
     private var ticks = 0
     private var sweeps = 0
 
-    init() {
+    init(pairings: Pairings = .shared) {
+        self.pairings = pairings
         if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             room = saved
         } else {
             room = Saved()
         }
+        pairingsWatch = pairings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         publish()
     }
 
@@ -203,18 +247,61 @@ final class SourceEngine: ObservableObject {
         room = changed
     }
 
-    func add(_ name: String, at place: Place? = nil) {
+    /// Asks for the PIN first if the two Macs are not paired yet. `then` runs once the Mac is in the room.
+    func add(_ name: String, at place: Place? = nil, then: @escaping () -> Void = {}) {
         guard !room.speakers.contains(where: { $0.name == name }) else { return }
         guard room.speakers.count < Self.maxSpeakers else {
             message = "MacSurround supports up to \(Self.maxSpeakers + 1) Macs."
             return
         }
+        switch obstacle(name) {
+        case .needsUpdate: message = "Update MacSurround on \(name), then add it."
+        case .thisMacNeedsUpdate: message = "\(name) has a newer MacSurround. Update it on this Mac, then add it."
+        case .needsPairing:
+            pair(name) { [weak self] in
+                self?.place(name, at: place)
+                then()
+            }
+        case nil:
+            self.place(name, at: place)
+            then()
+        }
+    }
+
+    private func place(_ name: String, at place: Place?) {
+        guard room.speakers.count < Self.maxSpeakers, !room.speakers.contains(where: { $0.name == name }) else { return }
         // Left, right, centre, rear left, rear right around the default seat.
         let spots = [Place(1.3, 1.6), Place(4.3, 1.6), Place(2.8, 1.2), Place(1.5, 3.9), Place(4.1, 3.9)]
         let taken = [room.source.place] + room.speakers.map(\.place)
         let free = spots.first { spot in !taken.contains { $0.distance(to: spot) < 0.8 } } ?? spots[0]
         room.speakers.append(Placed(name: name, place: place ?? free))
         connect()
+    }
+
+    /// Opens the sheet that asks for the PIN on another Mac.
+    func pair(_ name: String, then: @escaping () -> Void = {}) {
+        guard pairingSession == nil, let mac = found[name], let id = mac.info.id else { return }
+        message = nil
+        pairingSession = PairingSession(name: name, endpoint: mac.endpoint, expected: id, me: pairings.id, myName: room.source.name) { [weak self] new in
+            guard let self else { return }
+            self.pairingSession = nil
+            self.pairings.add(PairedMac(id: new.id, name: name, key: new.key))
+            self.forgottenBy.remove(new.id)
+            self.retryAfter[name] = nil
+            then()
+            self.connect()
+        }
+    }
+
+    /// Ends the connection too. The Mac keeps its place in the room.
+    func forget(_ id: DeviceID) {
+        pairings.forget(id)
+        forgottenBy.remove(id)
+        for (name, link) in links where link.id == id {
+            links[name] = nil
+            status[name] = nil
+        }
+        publish()
     }
 
     func remove(_ name: String) {
@@ -275,12 +362,15 @@ final class SourceEngine: ObservableObject {
 
     func browse() {
         guard browser == nil else { return }
-        let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: udpParameters())
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: udpParameters())
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             guard let self else { return }
-            var found: [String: NWEndpoint] = [:]
+            var found: [String: Found] = [:]
             for r in results {
-                if case .service(let name, _, _, _) = r.endpoint { found[name] = r.endpoint }
+                guard case .service(let name, _, _, _) = r.endpoint else { continue }
+                var record: [String: String] = [:]
+                if case .bonjour(let txt) = r.metadata { record = txt.dictionary }
+                found[name] = Found(endpoint: r.endpoint, info: ServiceInfo(record))
             }
             self.found = found
             self.connect()
@@ -299,17 +389,24 @@ final class SourceEngine: ObservableObject {
         guard running else { return }
         var changed = false
         for p in room.speakers where links[p.name] == nil && Date() > retryAfter[p.name, default: .distantPast] {
-            guard let endpoint = found[p.name] else { continue }
+            guard let mac = found[p.name], mac.info.version == Int(protocolVersion), let id = mac.info.id, let key = pairings.key(for: id) else { continue }
             let name = p.name
             changed = true
             status[name] = Status(stats: nil, lastHeard: .distantPast)
             retryAfter[name] = Date().addingTimeInterval(5)
-            links[name] = SpeakerLink(name: name, endpoint: endpoint, queue: network, onStats: { [weak self] s in
+            links[name] = SpeakerLink(name: name, endpoint: mac.endpoint, me: pairings.id, mac: PairedMac(id: id, name: name, key: key),
+                                      queue: network, onStats: { [weak self] s in
                 guard let self, self.links[name] != nil else { return }
                 let isNew = !self.isConnected(name)
                 self.status[name] = Status(stats: s, lastHeard: Date())
-                if isNew { self.publish() }
-            }, onFailure: { [weak self] _ in
+                if isNew {
+                    self.forgottenBy.remove(id)
+                    self.publish()
+                }
+            }, onNeedsPairing: { [weak self] in
+                // Keeps trying, because this answer proves nothing.
+                self?.forgottenBy.insert(id)
+            }, onEnd: { [weak self] in
                 self?.links[name] = nil
                 self?.status[name] = nil
                 self?.publish()

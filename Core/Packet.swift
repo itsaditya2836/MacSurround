@@ -40,21 +40,20 @@ public struct SpeakerStats: Equatable {
     }
 }
 
+/// What two connected Macs tell each other. It only ever travels through a `PairedChannel`.
 public enum Packet: Equatable {
-    case hello
     case audio(AudioBlock)
     case ping(t1: Int64)
     case pong(t1: Int64, t2: Int64, t3: Int64)
     case stats(SpeakerStats)
-
-    private static let magic: UInt32 = 0x3152_534D
+    /// The other side is ending the connection.
+    case bye
 
     public func encoded() -> Data {
         var d = Data()
         d.reserveCapacity(1024)
-        d.put(Packet.magic)
         switch self {
-        case .hello:
+        case .bye:
             d.append(0)
         case .audio(let b):
             d.append(1)
@@ -82,13 +81,13 @@ public enum Packet: Equatable {
         return d
     }
 
-    /// Returns nil for anything malformed, since any device on the network could send us a packet.
+    /// Returns nil for anything malformed.
     public init?(_ data: Data) {
         var r = Reader(data: data)
-        guard r.take(UInt32.self) == Packet.magic, let kind = r.take(UInt8.self) else { return nil }
+        guard let kind = r.take(UInt8.self) else { return nil }
         switch kind {
         case 0:
-            self = .hello
+            self = .bye
         case 1:
             guard let session = r.take(UInt32.self), let index = r.take(Int64.self),
                   let playTime = r.take(Int64.self), let rate = r.take(UInt32.self),
@@ -118,18 +117,21 @@ public enum Packet: Equatable {
 }
 
 // Every supported Mac is little-endian; the conversions make that explicit.
-private extension Data {
+extension Data {
     mutating func put<T: FixedWidthInteger>(_ value: T) {
         Swift.withUnsafeBytes(of: value.littleEndian) { append(contentsOf: $0) }
     }
+
+    /// The same bytes counted from zero, which a slice is not.
+    var rebased: Data { startIndex == 0 ? self : Data(self) }
 }
 
-private struct Reader {
+struct Reader {
     let data: Data
     var offset = 0
     var remaining: Int { data.count - offset }
 
-    init(data: Data) { self.data = data }
+    init(data: Data) { self.data = data.rebased }
 
     mutating func take<T: FixedWidthInteger>(_ type: T.Type) -> T? {
         let size = MemoryLayout<T>.size
@@ -137,5 +139,11 @@ private struct Reader {
         let value = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: T.self) }
         offset += size
         return T(littleEndian: value)
+    }
+
+    mutating func take(bytes count: Int) -> Data? {
+        guard remaining >= count else { return nil }
+        defer { offset += count }
+        return data.dropFirst(offset).prefix(count).rebased
     }
 }

@@ -103,15 +103,15 @@ struct RoomMap: View {
         .dropDestination(for: String.self) { names, location in
             // Text dragged in from elsewhere is ignored: only Macs found on the network can be added.
             guard let name = names.first, engine.nearby.contains(name), !layout.isOutside(location) else { return false }
-            engine.add(name, at: layout.dropped(location))
-            if engine.room.speakers.contains(where: { $0.name == name }) { selected = name }
+            engine.add(name, at: layout.dropped(location)) { selected = name }
             return true
         }
     }
 
     private func token(_ id: String, name: String, _ output: Room.Output, _ layout: Layout) -> some View {
         let offline = !id.isEmpty && engine.isOffline(id)
-        return MacToken(name: name, detail: offline ? "Offline" : output.role.rawValue, offline: offline, selected: selected == id)
+        let problem = id.isEmpty ? nil : engine.obstacle(id).map { $0 == .needsPairing ? "Needs pairing" : "Needs an update" }
+        return MacToken(name: name, detail: problem ?? (offline ? "Offline" : output.role.rawValue), offline: offline || problem != nil, selected: selected == id)
             .accessibilityAction { choose(id) }
             .focusable()
             .focused($focus, equals: .mac(id))

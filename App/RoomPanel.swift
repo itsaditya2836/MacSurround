@@ -4,6 +4,7 @@ import SwiftUI
 struct RoomPanel: View {
     @ObservedObject var engine: SourceEngine
     @Binding var selected: String?
+    let forget: (DeviceID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -26,6 +27,8 @@ struct RoomPanel: View {
                     .id("")
                     ForEach(Array(zip(engine.room.speakers, engine.outputs.dropFirst())), id: \.0.id) { speaker, output in
                         MacRow(name: speaker.name, output: output, offline: engine.isOffline(speaker.name),
+                               problem: engine.obstacle(speaker.name) == nil ? nil : engine.state(of: speaker.name),
+                               pair: engine.obstacle(speaker.name) == .needsPairing ? { engine.pair(speaker.name) } : nil,
                                open: open(speaker.name), volume: engine.binding(for: speaker).volume) {
                             SpeakerSettings(engine: engine, speaker: engine.binding(for: speaker)) {
                                 selected = ""
@@ -38,6 +41,7 @@ struct RoomPanel: View {
                     nearby
                     PanelHeader("Sound").padding(.top, 20)
                     SoundSettingsView(engine: engine).padding(.horizontal, 10)
+                    PairedMacs(pairings: engine.pairings, forget: forget)
                 }
                 .padding(.bottom, 18)
             }
@@ -62,8 +66,7 @@ struct RoomPanel: View {
                 Text(name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Button("Add") {
-                    engine.add(name)
-                    if engine.room.speakers.contains(where: { $0.name == name }) { selected = name }
+                    engine.add(name) { selected = name }
                 }
                 .accessibilityLabel("Add \(name)")
             }
@@ -123,12 +126,15 @@ private struct MacRow<Settings: View>: View {
     let name: String
     let output: Room.Output
     let offline: Bool
+    /// Why it cannot play yet, although it is on the network.
+    var problem: String?
+    var pair: (() -> Void)?
     @Binding var open: Bool
     @Binding var volume: Double
     @ViewBuilder let settings: Settings
 
     private var detail: String {
-        offline ? "Offline" : "\(output.role.rawValue), \(output.distance.formatted(.number.precision(.fractionLength(1)))) m away"
+        problem ?? (offline ? "Offline" : "\(output.role.rawValue), \(output.distance.formatted(.number.precision(.fractionLength(1)))) m away")
     }
 
     var body: some View {
@@ -140,7 +146,11 @@ private struct MacRow<Settings: View>: View {
                     .accessibilityLabel(name)
                     .accessibilityValue(detail)
                     .accessibilityHint(open ? "Hides its settings" : "Shows its settings")
-                if !offline {
+                if let pair {
+                    Button(action: pair) { Text("Pair…").frame(maxWidth: .infinity) }
+                        .padding(.leading, 38)
+                        .accessibilityLabel("Pair with \(name)")
+                } else if !offline, problem == nil {
                     HStack(spacing: 8) {
                         Slider(value: $volume, in: 0...1) { Text("\(name) volume") }.labelsHidden().controlSize(.small)
                         Text(volume, format: .percent.precision(.fractionLength(0)))
@@ -222,6 +232,12 @@ private struct SpeakerSettings: View {
     var body: some View {
         if engine.isOffline(speaker.name) {
             Text("Open MacSurround on that Mac and choose “Use as speaker”. It reconnects by itself.").hint()
+        } else if let obstacle = engine.obstacle(speaker.name) {
+            switch obstacle {
+            case .needsPairing: Text("Click Pair, then enter the PIN shown on that Mac. It keeps its place and settings.").hint()
+            case .needsUpdate: Text("That Mac has an older MacSurround, which cannot connect to this one.").hint()
+            case .thisMacNeedsUpdate: Text("That Mac has a newer MacSurround, which cannot connect to this one.").hint()
+            }
         } else {
             LabeledContent("Status", value: engine.state(of: speaker.name))
             FullMixSwitch(isOn: $speaker.fullMix)

@@ -30,6 +30,14 @@ final class AppModel: ObservableObject {
 
     let source = SourceEngine()
     let speaker = SpeakerEngine()
+    private let pinWindow: PINWindow
+
+    init() { pinWindow = PINWindow(speaker) }
+
+    func forget(_ id: DeviceID) {
+        source.forget(id)
+        speaker.forget(id)
+    }
 
     @Published var mode = Mode.source {
         didSet {
@@ -57,8 +65,8 @@ struct ContentView: View {
         .inspector(isPresented: .constant(true)) {
             Group {
                 switch model.mode {
-                case .source: RoomPanel(engine: model.source, selected: $selected)
-                case .speaker: SpeakerPanel(engine: model.speaker)
+                case .source: RoomPanel(engine: model.source, selected: $selected, forget: model.forget)
+                case .speaker: SpeakerPanel(engine: model.speaker, forget: model.forget)
                 }
             }
             .inspectorColumnWidth(300)
@@ -70,7 +78,22 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { ModePicker(model: model, source: model.source) }
         }
+        .modifier(PairingSheet(engine: model.source))
         .onAppear { model.source.browse() }
+    }
+}
+
+private struct PairingSheet: ViewModifier {
+    @ObservedObject var engine: SourceEngine
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $engine.pairingSession) { session in
+            PINSheet(session: session) {
+                session.cancel()
+                engine.pairingSession = nil
+            }
+            .interactiveDismissDisabled()
+        }
     }
 }
 

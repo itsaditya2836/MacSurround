@@ -16,7 +16,7 @@ struct MenuBarView: View {
                 Divider()
                 volume("All Macs", $source.room.master)
                 volume("This Mac", $source.room.source.volume)
-                ForEach(source.room.speakers.filter { !source.isOffline($0.name) }) { speaker in
+                ForEach(source.room.speakers.filter { !source.isOffline($0.name) && source.obstacle($0.name) == nil }) { speaker in
                     volume(speaker.name, source.binding(for: speaker).volume)
                 }
                 Divider()

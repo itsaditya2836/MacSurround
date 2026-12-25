@@ -90,13 +90,16 @@ extension SourceEngine {
             return macs == 1 ? "Playing on this Mac only" : "Playing on \(macs) Macs"
         }
         if room.speakers.isEmpty { return "Add a Mac to begin" }
-        let macs = 1 + room.speakers.count - offline.count
+        let macs = 1 + room.speakers.filter { !isOffline($0.name) && obstacle($0.name) == nil }.count
         return macs == 1 ? "Ready on this Mac only" : "Ready on \(macs) Macs"
     }
 
     var statusDetail: String {
         if offline.count == 1 { return "\(offline[0]) is offline" }
         if offline.count > 1 { return "\(offline.count) Macs are offline" }
+        if let name = room.speakers.first(where: { obstacle($0.name) != nil })?.name {
+            return obstacle(name) == .thisMacNeedsUpdate ? "Update this Mac to use \(name)" : "\(name) needs \(obstacle(name) == .needsPairing ? "pairing" : "an update")"
+        }
         guard running else {
             return room.speakers.isEmpty ? "You can also start with just this one" : "Click Start, then play your movie"
         }

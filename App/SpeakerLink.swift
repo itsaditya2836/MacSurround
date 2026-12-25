@@ -1,39 +1,71 @@
 import Foundation
 import Network
 
-/// The connection from the source Mac to one speaker Mac.
+extension NWConnection {
+    /// Closes the connection once a last packet has left. Cancelling at once could throw it away.
+    func finish(with packet: Data?) {
+        guard let packet else { return cancel() }
+        send(content: packet, completion: .contentProcessed { _ in self.cancel() })
+    }
+}
+
+/// The connection from the source Mac to one paired speaker Mac.
 final class SpeakerLink {
     let name: String
+    let id: DeviceID
     let connection: NWConnection
 
     // Used only on the capture queue.
     let mixer = Mixer()
     private var recent: [Data] = []
 
-    private let onStats: (SpeakerStats) -> Void
-    private let onFailure: (String) -> Void
+    private let lock = Lock()
+    /// Set once both Macs have proved they are paired.
+    private var channel: PairedChannel?
 
-    /// Both callbacks arrive on the main queue.
-    init(name: String, endpoint: NWEndpoint, queue: DispatchQueue,
-         onStats: @escaping (SpeakerStats) -> Void, onFailure: @escaping (String) -> Void) {
+    // Used only on `queue`.
+    private let request: ConnectionRequest
+    private var opening: Data
+    private var timer: DispatchSourceTimer?
+
+    private let onStats: (SpeakerStats) -> Void
+    private let onNeedsPairing: () -> Void
+    private let onEnd: () -> Void
+
+    /// The callbacks arrive on the main queue.
+    init(name: String, endpoint: NWEndpoint, me: DeviceID, mac: PairedMac, queue: DispatchQueue,
+         onStats: @escaping (SpeakerStats) -> Void, onNeedsPairing: @escaping () -> Void, onEnd: @escaping () -> Void) {
         self.name = name
+        id = mac.id
         self.onStats = onStats
-        self.onFailure = onFailure
+        self.onNeedsPairing = onNeedsPairing
+        self.onEnd = onEnd
+        request = ConnectionRequest(from: me, to: mac)
+        opening = request.hello
         connection = NWConnection(to: endpoint, using: udpParameters())
         connection.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state {
-                DispatchQueue.main.async { self?.onFailure(error.localizedDescription) }
-            }
+            if case .failed = state { DispatchQueue.main.async { self?.onEnd() } }
         }
         receive()
         connection.start(queue: queue)
-        connection.send(content: Packet.hello.encoded(), completion: .idempotent)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.connection.send(content: self.opening, completion: .idempotent)
+        }
+        timer.resume()
+        self.timer = timer
     }
 
-    deinit { connection.cancel() }
+    deinit {
+        timer?.cancel()
+        connection.finish(with: channel?.wrap(.bye))
+    }
 
     func send(_ block: AudioBlock) {
-        let packet = Packet.audio(block).encoded()
+        guard let channel = lock.sync({ channel }) else { return }
+        let packet = channel.wrap(.audio(block))
         connection.send(content: packet, completion: .idempotent)
         // Wi-Fi drops packets, so each block goes out a second time 10 ms later.
         recent.append(packet)
@@ -44,17 +76,38 @@ final class SpeakerLink {
         connection.receiveMessage { [weak self] data, _, _, error in
             let t2 = nowNs()
             guard let self else { return }
-            if let data, let packet = Packet(data) {
-                switch packet {
-                case .ping(let t1):
-                    self.connection.send(content: Packet.pong(t1: t1, t2: t2, t3: nowNs()).encoded(), completion: .idempotent)
-                case .stats(let s):
-                    DispatchQueue.main.async { self.onStats(s) }
-                default:
-                    break
-                }
-            }
+            if let data { self.handle(data, t2) }
             if error == nil { self.receive() }
+        }
+    }
+
+    private func handle(_ data: Data, _ t2: Int64) {
+        guard let channel = lock.sync({ channel }) else {
+            switch request.receive(data) {
+            case .accepted(let proof, let channel):
+                lock.sync { self.channel = channel }
+                opening = proof
+                connection.send(content: proof, completion: .idempotent)
+            case .needsPairing:
+                DispatchQueue.main.async { self.onNeedsPairing() }
+            case nil:
+                break
+            }
+            return
+        }
+        guard let packet = channel.unwrap(data) else { return }
+        // The speaker has the proof, so there is no need to repeat it.
+        timer?.cancel()
+        timer = nil
+        switch packet {
+        case .ping(let t1):
+            connection.send(content: channel.wrap(.pong(t1: t1, t2: t2, t3: nowNs())), completion: .idempotent)
+        case .stats(let s):
+            DispatchQueue.main.async { self.onStats(s) }
+        case .bye:
+            DispatchQueue.main.async { self.onEnd() }
+        default:
+            break
         }
     }
 }
