@@ -15,7 +15,7 @@ final class PairingSession: ObservableObject, Identifiable {
 
     let name: String
     @Published private(set) var phase = Phase.asking
-    /// What went wrong, in plain words.
+    /// What went wrong, in plain words. Short, because there is room for one line.
     @Published private(set) var problem: String?
 
     private let connection: NWConnection
@@ -38,7 +38,7 @@ final class PairingSession: ObservableObject, Identifiable {
         request = PairingRequest(id: me, name: myName)
         connection = NWConnection(to: endpoint, using: udpParameters())
         connection.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state { self?.fail("Could not reach \(self?.name ?? "that Mac"): \(error.localizedDescription).") }
+            if case .failed = state { self?.fail("Could not connect") }
         }
         receive()
         connection.start(queue: .main)
@@ -106,7 +106,7 @@ final class PairingSession: ObservableObject, Identifiable {
         default:
             if Date().timeIntervalSince(lastHeard) > 8 {
                 for _ in 0..<2 { connection.send(content: request.cancellation, completion: .idempotent) }
-                fail("\(name) did not answer. Check that it is still set to “Use as speaker”.")
+                fail("No answer from that Mac")
             } else if Date().timeIntervalSince(lastSent) > (phase == .typing ? 1 : 0.25) {
                 send()
             }
@@ -131,20 +131,20 @@ final class PairingSession: ObservableObject, Identifiable {
         case .needsPIN:
             phase = .typing
         case .paired(let mac):
-            guard mac.id == expected else { return fail("A different Mac answered. Cancel, and choose \(name) again.") }
+            guard mac.id == expected else { return fail("A different Mac answered") }
             close()
             onPaired(mac)
         case .failed(let reason, let seconds):
             switch reason {
             case .mismatch:
-                problem = "That PIN didn’t match. \(name) is showing a new one."
+                problem = "Wrong PIN, try the new one"
                 startAgain()
             case .wait:
-                problem = "Too many wrong PINs. A new one appears when the wait is over."
+                problem = nil
                 phase = .waiting(until: Date().addingTimeInterval(Double(max(1, seconds))))
-            case .refused: fail("\(name) didn’t allow this Mac.")
-            case .expired: fail("The PIN was not entered in time.")
-            case .busy: fail("\(name) is busy with another Mac.")
+            case .refused: fail("Not allowed by that Mac")
+            case .expired: fail("PIN expired")
+            case .busy: fail("That Mac is busy")
             }
         case nil:
             break

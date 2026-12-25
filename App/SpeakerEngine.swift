@@ -11,8 +11,13 @@ final class SpeakerEngine: ObservableObject {
 
     /// A Mac that wants to pair, and the PIN to type on it.
     struct Visitor: Equatable {
+        enum Status: Equatable {
+            case pin(Int)
+            /// Too many wrong PINs.
+            case waiting(until: Date)
+        }
         var name: String
-        var pin: Int
+        var status: Status
     }
     @Published private(set) var visitor: Visitor?
 
@@ -52,6 +57,8 @@ final class SpeakerEngine: ObservableObject {
     private var source: Guest?
     private var pairing: (guest: Guest, answer: PairingAnswer, until: Int64)?
     private var gate = PairingGate()
+    /// The address of the Mac that was told to wait, while the window says so.
+    private var waiting: (host: String, id: DeviceID, until: Int64)?
     private var ticks = 0
     private var timer: DispatchSourceTimer?
 
@@ -111,6 +118,7 @@ final class SpeakerEngine: ObservableObject {
             guests = []
             // Whoever turns the speaker off and on again is at this Mac.
             gate = PairingGate()
+            waiting = nil
         }
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
@@ -124,6 +132,10 @@ final class SpeakerEngine: ObservableObject {
     func refuseVisitor() {
         visitor = nil
         network.async {
+            if let w = self.waiting {
+                self.waiting = nil
+                self.gate.refuse([w.id.hex, w.host], now: nowNs())
+            }
             guard let p = self.pairing, !p.answer.finished else { return }
             self.gate.refuse([p.answer.id.hex, p.guest.host], now: nowNs())
             self.endPairing(.refused)
@@ -253,6 +265,10 @@ final class SpeakerEngine: ObservableObject {
     }
 
     private func pair(_ data: Data, _ guest: Guest, _ now: Int64) {
+        if Message(data)?.kind == .pairCancel, waiting?.host == guest.host {
+            waiting = nil
+            return show(nil)
+        }
         if let p = pairing, p.guest === guest {
             if p.answer.isCancelled(by: data) { return endPairing(nil) }
             let (reply, event) = p.answer.receive(data)
@@ -268,7 +284,7 @@ final class SpeakerEngine: ObservableObject {
             case .failed:
                 gate.failed(now: now)
                 // The other Mac asks for a new PIN at once, so the window stays for it.
-                network.asyncAfter(deadline: .now() + 1) { if self.pairing?.answer.finished != false { self.show(nil) } }
+                network.asyncAfter(deadline: .now() + 1) { if self.waiting == nil, self.pairing?.answer.finished != false { self.show(nil) } }
             case nil:
                 break
             }
@@ -277,7 +293,15 @@ final class SpeakerEngine: ObservableObject {
         guard let (session, id) = PairingAnswer.request(in: data) else { return }
         if gate.isRefused([id.hex, guest.host], now: now) { return guest.send(PairingAnswer.refusal(session, .refused)) }
         let wait = gate.wait(now: now)
-        if wait > 0 { return guest.send(PairingAnswer.refusal(session, .wait, seconds: wait)) }
+        if wait > 0 {
+            guest.send(PairingAnswer.refusal(session, .wait, seconds: wait))
+            // Counts down here as well. Only the name is used from this answer.
+            if waiting == nil, let name = PairingAnswer(data, id: pairings.id, name: name)?.name {
+                waiting = (guest.host, id, now + Int64(wait) * 1_000_000_000)
+                show(Visitor(name: name, status: .waiting(until: Date().addingTimeInterval(Double(wait)))))
+            }
+            return
+        }
         if let p = pairing, !p.answer.finished {
             // The same Mac starting over may replace its own request, for example after its app was closed.
             guard p.answer.id == id, p.guest.host == guest.host else { return guest.send(PairingAnswer.refusal(session, .busy)) }
@@ -287,8 +311,9 @@ final class SpeakerEngine: ObservableObject {
         guard let answer = PairingAnswer(data, id: pairings.id, name: name) else { return }
         guest.lastHeard = now
         pairing = (guest, answer, now + PairingGate.lifetime)
+        waiting = nil
         guest.send(answer.firstAnswer)
-        show(Visitor(name: answer.name, pin: answer.pin))
+        show(Visitor(name: answer.name, status: .pin(answer.pin)))
     }
 
     /// Puts the PIN away. It is never used again.
@@ -308,6 +333,11 @@ final class SpeakerEngine: ObservableObject {
     private func tick() {
         let now = nowNs()
         if let p = pairing, now > p.until || now - p.guest.lastHeard > 10_000_000_000 { endPairing(.expired) }
+        // The other Mac asks again by itself when the wait is over. If it does not, it has gone.
+        if let w = waiting, now > w.until + 2_000_000_000 {
+            waiting = nil
+            show(nil)
+        }
         for g in guests where g !== source && now - g.lastHeard > 12_000_000_000 { remove(g) }
 
         guard let source, let channel = source.channel else { return }
