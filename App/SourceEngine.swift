@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import os
 
 let serviceType = "_macsurround._udp"
 
@@ -138,6 +139,9 @@ final class SourceEngine: ObservableObject {
     private var waitingSince: Date?
     private let microphone = MicrophoneRecorder()
     private static let key = "room"
+    /// Playback numbers for troubleshooting: `log stream --level debug --predicate 'subsystem == "local.macsurround.app"'`
+    private let log = Logger(subsystem: "local.macsurround.app", category: "playback")
+    private var ticks = 0
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
@@ -382,6 +386,8 @@ final class SourceEngine: ObservableObject {
         if next > 0 { waitingSince = nil }
         let nothing = waitingSince.map { Date().timeIntervalSince($0) > 4 } ?? false
         if nothing != hearsNothing { hearsNothing = nothing }
+        ticks += 1
+        if ticks % 50 == 0 { logPlayback() }
         // A speaker that went quiet may have restarted. Drop it, and connect again if it is back.
         for (name, s) in status where links[name] != nil && !s.connected && Date() > retryAfter[name, default: .distantPast] {
             links[name] = nil
@@ -389,6 +395,17 @@ final class SourceEngine: ObservableObject {
             publish()
         }
         connect()
+    }
+
+    private func logPlayback() {
+        func line(_ name: String, _ s: SpeakerStats) {
+            log.debug("\(name, privacy: .public): dropouts \(s.missingBlocks) late \(s.lateBlocks) error \(s.errorMs, format: .fixed(precision: 2)) ms waiting \(s.bufferedMs, format: .fixed(precision: 0)) ms")
+        }
+        line("this Mac", player.stats(roundTripMs: 0))
+        for (i, p) in room.speakers.enumerated() {
+            if let s = status[p.name]?.stats { line("speaker \(i + 1)", s) }
+        }
+        log.debug("level \(self.meter.level, format: .fixed(precision: 3))")
     }
 
     // MARK: Tests
