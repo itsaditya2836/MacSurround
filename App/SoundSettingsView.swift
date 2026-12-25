@@ -63,7 +63,7 @@ struct VoicesPicker: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .fixedSize()
+            .frame(width: 144)
         }
     }
 }

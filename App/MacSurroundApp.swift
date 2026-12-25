@@ -42,15 +42,29 @@ final class AppModel: ObservableObject {
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    /// The Mac whose settings are open. An empty name is this Mac, nil is none.
+    @State private var selected: String? = ""
 
     var body: some View {
         Group {
             switch model.mode {
-            case .source: SourceView(engine: model.source)
+            case .source: SourceView(engine: model.source, selected: $selected)
             case .speaker: SpeakerView(engine: model.speaker)
             }
         }
-        .frame(minWidth: 940, maxWidth: .infinity, minHeight: 540, maxHeight: .infinity)
+        // Always there and always this wide. The system centres the mode switch over the rest of the window, so it lines
+        // up with the room below it and stays in the same place in both modes.
+        .inspector(isPresented: .constant(true)) {
+            Group {
+                switch model.mode {
+                case .source: RoomPanel(engine: model.source, selected: $selected)
+                case .speaker: SpeakerPanel(engine: model.speaker)
+                }
+            }
+            .inspectorColumnWidth(300)
+        }
+        // Narrower than this, the switch would run into the window's name and leave the centre.
+        .frame(minWidth: 1080, maxWidth: .infinity, minHeight: 540, maxHeight: .infinity)
         // The room and the panel run up behind the title bar.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {

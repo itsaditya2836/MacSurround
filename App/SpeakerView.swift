@@ -3,7 +3,6 @@ import SwiftUI
 /// A Mac that plays sound sent by another one.
 struct SpeakerView: View {
     @ObservedObject var engine: SpeakerEngine
-    @State private var showDetails = false
 
     var body: some View {
         // Scrolls only if the details do not fit.
@@ -30,16 +29,47 @@ struct SpeakerView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 330)
             if let message = engine.message { Notice(text: message).frame(maxWidth: 420) }
             SpeakerButton(engine: engine).padding(.top, 10)
-            if let stats = engine.stats {
-                DisclosureGroup("Connection details", isExpanded: $showDetails) { StatsRows(stats: stats) }
-                    .frame(width: 280)
-                    .padding(.top, 10)
-            }
         }
         .padding(24)
+    }
+}
+
+/// The right panel of a speaker Mac: how to play sound on it, and how well that is going.
+struct SpeakerPanel: View {
+    @ObservedObject var engine: SpeakerEngine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PanelHeader("Play sound here").padding(.top, 19).padding(.bottom, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PanelStep(number: 1, text: "Open MacSurround on the Mac with the movie.")
+                        PanelStep(number: 2, text: "Choose “Play from this Mac” there.")
+                        PanelStep(number: 3, text: "Add this Mac to the room and click Start.")
+                    }
+                    .padding(.horizontal, 10)
+                    PanelHeader("Connection").padding(.top, 20)
+                    Group {
+                        if let stats = engine.stats {
+                            StatsRows(stats: stats)
+                        } else {
+                            Text("No Mac is playing here.").foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 18)
+            }
+            .scrollIndicators(.never)
+            .clipped()
+        }
+        .padding(.horizontal, 10)
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 
@@ -60,7 +90,7 @@ extension SpeakerEngine {
     var statusDetail: String {
         if !running { return "Turn it on to let another Mac play sound here." }
         if playing { return "Sound is coming from another Mac." }
-        return "On the Mac playing your movie, add this Mac to the room. Any Mac on your network can play sound here while this is on."
+        return "Any Mac on your network can play sound here while this is on."
     }
 }
 

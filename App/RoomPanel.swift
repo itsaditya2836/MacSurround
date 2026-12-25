@@ -8,7 +8,7 @@ struct RoomPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Stays put beside the title bar, which takes the clicks up here. Everything clickable scrolls below it.
-            header("In this room").padding(.top, 18).padding(.bottom, 4)
+            PanelHeader("In this room").padding(.top, 19).padding(.bottom, 4)
             list
         }
         .padding(.horizontal, 10)
@@ -34,9 +34,9 @@ struct RoomPanel: View {
                         }
                         .id(speaker.name)
                     }
-                    header("Nearby").padding(.top, 14)
+                    PanelHeader("Nearby").padding(.top, 14)
                     nearby
-                    header("Sound").padding(.top, 20)
+                    PanelHeader("Sound").padding(.top, 20)
                     SoundSettingsView(engine: engine).padding(.horizontal, 10)
                 }
                 .padding(.bottom, 18)
@@ -49,12 +49,6 @@ struct RoomPanel: View {
                 if let name { withAnimation { scroll.scrollTo(name) } }
             }
         }
-    }
-
-    private func header(_ text: String) -> some View {
-        Text(text).font(.subheadline).fontWeight(.semibold).foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private func open(_ name: String) -> Binding<Bool> {
@@ -84,9 +78,9 @@ struct RoomPanel: View {
                 if engine.room.speakers.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Looking for other Macs…").fontWeight(.semibold)
-                        step(1, "Open MacSurround on another Mac on this Wi-Fi.")
-                        step(2, "Choose “Use as speaker” there.")
-                        step(3, "It appears here. Click Add.")
+                        PanelStep(number: 1, text: "Open MacSurround on another Mac on this Wi-Fi.")
+                        PanelStep(number: 2, text: "Choose “Use as speaker” there.")
+                        PanelStep(number: 3, text: "It appears here. Click Add.")
                     }
                 } else {
                     Text("No other Macs nearby.").foregroundStyle(.secondary)
@@ -95,8 +89,26 @@ struct RoomPanel: View {
             .padding(.horizontal, 10)
         }
     }
+}
 
-    private func step(_ number: Int, _ text: String) -> some View {
+/// The name of a section in the right panel.
+struct PanelHeader: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.subheadline).fontWeight(.semibold).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One line of numbered instructions.
+struct PanelStep: View {
+    let number: Int
+    let text: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(number).").monospacedDigit()
             Text(text).fixedSize(horizontal: false, vertical: true)

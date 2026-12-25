@@ -44,6 +44,11 @@ struct RoomMap: View {
             return Place((q.x - left) / scale, (q.y - free.minY) / scale)
         }
 
+        /// Where something dragged to `p` goes. Close to the middle, in line with the screen, it settles exactly there.
+        func dropped(_ p: CGPoint) -> Place {
+            place(CGPoint(x: abs(p.x - free.midX) <= 8 ? free.midX : p.x, y: p.y))
+        }
+
         /// Leaves room for a Mac's name at the edges, and for the screen at the top.
         private func inside(_ p: CGPoint) -> CGPoint {
             CGPoint(x: min(max(p.x, free.minX + 80), free.maxX - 80), y: min(max(p.y, free.minY + 82), free.maxY - 42))
@@ -98,7 +103,7 @@ struct RoomMap: View {
         .dropDestination(for: String.self) { names, location in
             // Text dragged in from elsewhere is ignored: only Macs found on the network can be added.
             guard let name = names.first, engine.nearby.contains(name), !layout.isOutside(location) else { return false }
-            engine.add(name, at: layout.place(location))
+            engine.add(name, at: layout.dropped(location))
             if engine.room.speakers.contains(where: { $0.name == name }) { selected = name }
             return true
         }
@@ -226,7 +231,7 @@ struct RoomMap: View {
     private func move(_ layout: Layout, _ item: Item, _ update: @escaping (Place) -> Void) -> some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("room")).onChanged {
             point(at: item)
-            update(layout.place($0.location))
+            update(layout.dropped($0.location))
         }
     }
 
@@ -236,7 +241,7 @@ struct RoomMap: View {
                 choose(name)
                 leaving = layout.isOutside(value.location) ? name : nil
                 if let i = engine.room.speakers.firstIndex(where: { $0.name == name }) {
-                    engine.room.speakers[i].place = layout.place(value.location)
+                    engine.room.speakers[i].place = layout.dropped(value.location)
                 }
             }
             .onEnded { value in

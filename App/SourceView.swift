@@ -1,25 +1,14 @@
 import SwiftUI
 
-/// The Mac playing the movie: the room fills the window, with the controls and the list of Macs over it.
+/// The Mac playing the movie: the room, with the controls over it.
 struct SourceView: View {
     @ObservedObject var engine: SourceEngine
     /// The Mac whose settings are open. An empty name is this Mac, nil is none.
-    @State private var selected: String? = ""
+    @Binding var selected: String?
 
     var body: some View {
         RoomMap(engine: engine, selected: $selected)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-            // Part of the content, not an inspector: the toolbar centres the switch beside an inspector, so the switch
-            // would jump whenever the panel came or went.
-            .safeAreaInset(edge: .trailing, spacing: 0) {
-                RoomPanel(engine: engine, selected: $selected)
-                    .frame(width: 312)
-                    .background {
-                        Rectangle().fill(.regularMaterial)
-                            .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
-                            .ignoresSafeArea()
-                    }
-            }
     }
 
     private var bottom: some View {
