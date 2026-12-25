@@ -75,6 +75,20 @@ public struct Room: Equatable, Sendable {
         /// Extra wait so sound from nearer Macs reaches the seat together with sound from the farthest one.
         public var delayNs: Int64
         public var distance: Double
+        /// The part of `mix` that comes from distance and volume.
+        public var level: Float
+
+        /// How much of a deep note in the middle of the movie this Mac plays, before its volume.
+        var depth: Float {
+            guard level > 0 else { return 0 }
+            return (mix.stereo ? mix.left : abs(mix.left + mix.right)) / level
+        }
+    }
+
+    /// How loud one Mac must play the deep sound to stand in for all of `outputs`, on top of its own level.
+    /// Kept to twice the normal level, because a small speaker cannot do more.
+    public static func deepLevel(replacing outputs: [Output]) -> Float {
+        min(max(outputs.reduce(0) { $0 + $1.depth * $1.depth }.squareRoot(), 1), 2)
     }
 
     public var seat: Place
@@ -114,7 +128,7 @@ public struct Room: Equatable, Sendable {
             // A Mac at half the distance sounds twice as loud, so turn nearer ones down to match.
             let level = Float(max(0.25, distances[i] / farthest)) * min(max(macs[i].volume, 0), 1)
             return Output(role: roles[i], mix: mixes[i].scaled(level),
-                          delayNs: Int64((farthest - distances[i]) / 343 * 1e9), distance: distances[i])
+                          delayNs: Int64((farthest - distances[i]) / 343 * 1e9), distance: distances[i], level: level)
         }
     }
 
@@ -144,8 +158,36 @@ public struct Room: Equatable, Sendable {
 /// Applies a mix to audio, gliding to a new one over a block so changes never click.
 public final class Mixer {
     private var current: Mix?
+    private var deep: Float = 0
+    private var limiter = Limiter()
 
     public init() {}
+
+    /// The same for processed sound. `deepLevel` is how much of the split-off deep sound this Mac plays.
+    public func apply(_ mix: Mix, to sound: ProcessedSound, deepLevel: Float = 0) -> [Int16] {
+        guard sound.isProcessed || !limiter.isIdle else {
+            deep = deepLevel
+            return apply(mix, to: sound.main)
+        }
+        let from = matrix(current ?? mix), to = matrix(mix)
+        current = mix
+        let frames = sound.main.count / 2
+        // Handing the deep sound to another Mac takes about as long as switching a feature on.
+        let step = 2 / Float(0.06 * sound.sampleRate)
+        var out = [Float](repeating: 0, count: frames * 2)
+        sound.main.withUnsafeBufferPointer { s in
+            for i in 0..<frames {
+                let t = Float(i + 1) / Float(frames)
+                deep += min(max(deepLevel - deep, -step), step)
+                let l = s[i * 2].isFinite ? s[i * 2] : 0, r = s[i * 2 + 1].isFinite ? s[i * 2 + 1] : 0
+                let b = sound.deep.isEmpty ? 0 : sound.deep[i] * deep
+                out[i * 2] = (from.0 + (to.0 - from.0) * t) * l + (from.1 + (to.1 - from.1) * t) * r + b
+                out[i * 2 + 1] = (from.2 + (to.2 - from.2) * t) * l + (from.3 + (to.3 - from.3) * t) * r + b
+            }
+        }
+        limiter.process(&out, active: sound.isProcessed, sampleRate: sound.sampleRate)
+        return out.map { Int16(max(-1, min(1, $0)) * 32_767) }
+    }
 
     /// `samples` is one block of interleaved stereo.
     public func apply(_ mix: Mix, to samples: ArraySlice<Float>) -> [Int16] {
