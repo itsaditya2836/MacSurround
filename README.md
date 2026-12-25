@@ -4,16 +4,18 @@ Plays one Mac's sound on up to five Macs at the same moment, with each Mac playi
 
 ## Use it
 
-1. On each speaker Mac, open MacSurround and choose **Use as speaker** in the toolbar.
-2. On the Mac playing the movie, choose **Play from this Mac**, add the others from the sidebar and click **Start**.
-3. Drag every Mac, and "You", to where they really are. The screen is at the top of the map.
+1. On each speaker Mac, open MacSurround and choose **Use as speaker** at the top.
+2. On the Mac playing the movie, choose **Play from this Mac**, add the others from the list on the right and click **Start**.
+3. Drag every Mac, and "You", to where they really are, or use the arrow keys. The screen is at the top of the map.
 4. Drag a Mac off the map to disconnect it.
 
 Position sets each Mac's part, volume and timing. The playing Mac can sit anywhere too: use Left, Centre or Right, or drag it. If a side has no Mac, the front Mac plays that side as well. "Play the full mix" gives a Mac the whole soundtrack.
 
+Click a Mac to open its settings. **All Macs** turns every Mac up or down together. Closing the window does not stop the sound: the menu bar icon has the same controls, and **Quit**.
+
 ## Check it
 
-- **Play test sound** chirps from one Mac, so you can tell which is which.
+- **Test sound** chirps from one Mac, so you can tell which is which.
 - **Measure sync** compares one speaker with this Mac. Put the two side by side first. Distance on the map is ignored while measuring.
 
 ## Limits of this version

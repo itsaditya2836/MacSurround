@@ -10,6 +10,10 @@ func udpParameters() -> NWParameters {
     return p
 }
 
+final class Meter: ObservableObject {
+    @Published var level: Float = 0
+}
+
 /// The Mac playing the movie: captures its sound, gives every Mac its part and plays them all at the same moment.
 final class SourceEngine: ObservableObject {
     static let maxSpeakers = 4
@@ -31,6 +35,20 @@ final class SourceEngine: ObservableObject {
         var source = Placed(name: Host.current().localizedName ?? "This Mac", place: Place(2.8, 1.2))
         var speakers: [Placed] = []
         var delayMs = 160.0
+        /// "All Macs": turns every Mac up or down together, on top of its own volume.
+        var master = 1.0
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            seat = try c.decode(Place.self, forKey: .seat)
+            source = try c.decode(Placed.self, forKey: .source)
+            speakers = try c.decode([Placed].self, forKey: .speakers)
+            delayMs = try c.decode(Double.self, forKey: .delayMs)
+            // Rooms saved by version 0.4 and earlier do not have it.
+            master = try c.decodeIfPresent(Double.self, forKey: .master) ?? 1
+        }
     }
 
     struct Status {
@@ -51,7 +69,10 @@ final class SourceEngine: ObservableObject {
     @Published private(set) var status: [String: Status] = [:]
     @Published private(set) var running = false
     @Published var message: String?
-    @Published private(set) var level: Float = 0
+    /// How loud the captured sound is. Kept apart so that only the meter redraws when it changes.
+    let meter = Meter()
+    /// Playing for a few seconds without any sound, which usually means macOS has not allowed recording it.
+    @Published private(set) var hearsNothing = false
     /// The Mac being measured, if any.
     @Published private(set) var measuring: String?
     @Published private(set) var results: [String: SyncTest.Result] = [:]
@@ -63,7 +84,18 @@ final class SourceEngine: ObservableObject {
     /// In the room, but not on the network now.
     func isOffline(_ name: String) -> Bool { !isConnected(name) && found[name] == nil }
 
-    /// A Mac's connection in a word, for the lists.
+    /// Macs in the room that are not on the network now.
+    var offline: [String] { room.speakers.map(\.name).filter(isOffline) }
+
+    /// True only when every Mac in the room reports that it is playing on time.
+    var inSync: Bool {
+        running && !room.speakers.isEmpty && room.speakers.allSatisfy { p in
+            guard isConnected(p.name), let s = status[p.name]?.stats else { return false }
+            return abs(s.errorMs) < 2 && s.bufferedMs > 5
+        }
+    }
+
+    /// A Mac's connection in a word.
     func state(of name: String) -> String {
         if isConnected(name) { return "Connected" }
         if isOffline(name) { return "Offline" }
@@ -102,6 +134,8 @@ final class SourceEngine: ObservableObject {
     private var watcher: OutputWatcher?
     private var timer: Timer?
     private var activity: NSObjectProtocol?
+    /// When playing began, until the first sound is heard.
+    private var waitingSince: Date?
     private let microphone = MicrophoneRecorder()
     private static let key = "room"
 
@@ -122,7 +156,7 @@ final class SourceEngine: ObservableObject {
     }
 
     private func speaker(_ p: Placed) -> Room.Speaker {
-        Room.Speaker(place: p.place, volume: Float(p.volume), fullMix: p.fullMix)
+        Room.Speaker(place: p.place, volume: Float(p.volume * room.master), fullMix: p.fullMix)
     }
 
     /// Moves this Mac to the left, centre or right of the screen. A Mac already there takes this Mac's old place.
@@ -239,6 +273,7 @@ final class SourceEngine: ObservableObject {
             return
         }
         running = true
+        waitingSince = Date()
         retryAfter = [:]
         connect()
         activity = ProcessInfo.processInfo.beginActivity(
@@ -258,7 +293,9 @@ final class SourceEngine: ObservableObject {
         publish()
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
-        level = 0
+        meter.level = 0
+        waitingSince = nil
+        hearsNothing = false
     }
 
     private func restartAudio() {
@@ -338,10 +375,13 @@ final class SourceEngine: ObservableObject {
             defer { live.peak = 0 }
             return live.peak
         }
-        // Setting a published value redraws the window even if it is the same, so skip that in silence.
-        let decayed = max(peak, level * 0.8)
+        // Setting a published value redraws its views even if it is the same, so skip that in silence.
+        let decayed = max(peak, meter.level * 0.8)
         let next = decayed < 0.0001 ? 0 : decayed
-        if next != level { level = next }
+        if next != meter.level { meter.level = next }
+        if next > 0 { waitingSince = nil }
+        let nothing = waitingSince.map { Date().timeIntervalSince($0) > 4 } ?? false
+        if nothing != hearsNothing { hearsNothing = nothing }
         // A speaker that went quiet may have restarted. Drop it, and connect again if it is back.
         for (name, s) in status where links[name] != nil && !s.connected && Date() > retryAfter[name, default: .distantPast] {
             links[name] = nil
