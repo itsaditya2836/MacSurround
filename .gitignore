@@ -1,0 +1,10 @@
+# Built app and build output
+MacSurround.app/
+build/
+.build/
+DerivedData/
+*.zip
+
+# Personal Xcode and Finder files
+xcuserdata/
+.DS_Store

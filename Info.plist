@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>MacSurround captures this Mac's sound so it can play on your other Macs.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>MacSurround listens to a test sound to measure how closely your Macs are in sync.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>MacSurround finds your other Macs and sends them sound.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_macsurround._udp</string>
+	</array>
+</dict>
+</plist>

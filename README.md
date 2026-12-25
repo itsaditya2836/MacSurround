@@ -1,0 +1,26 @@
+# MacSurround
+
+Plays one Mac's sound on up to five Macs at the same moment, with each Mac playing the part that matches where it sits in the room. Needs macOS Sequoia (15) or later and one Wi-Fi network.
+
+## Use it
+
+1. On each speaker Mac, open MacSurround and choose **Use as speaker** in the toolbar.
+2. On the Mac playing the movie, choose **Play from this Mac**, add the others from the sidebar and click **Start**.
+3. Drag every Mac, and "You", to where they really are. The screen is at the top of the map.
+4. Drag a Mac off the map to disconnect it.
+
+Position sets each Mac's part, volume and timing. The playing Mac can sit anywhere too: use Left, Centre or Right, or drag it. If a side has no Mac, the front Mac plays that side as well. "Play the full mix" gives a Mac the whole soundtrack.
+
+## Check it
+
+- **Play test sound** chirps from one Mac, so you can tell which is which.
+- **Measure sync** compares one speaker with this Mac. Put the two side by side first. Distance on the map is ignored while measuring.
+
+## Limits of this version
+
+- Surround is made from the movie's stereo sound. True 5.1 is not captured.
+- No pairing or encryption, so use it only on a network you trust.
+- Use built-in or wired speakers. Bluetooth adds its own delay.
+- Sound runs about as far behind the picture as the Delay setting.
+
+`swift test -c release -Xswiftc -enable-testing` runs the timing and room tests.

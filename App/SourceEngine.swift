@@ -1,0 +1,402 @@
+import Combine
+import Foundation
+import Network
+
+let serviceType = "_macsurround._udp"
+
+func udpParameters() -> NWParameters {
+    let p = NWParameters.udp
+    p.serviceClass = .interactiveVoice
+    return p
+}
+
+/// The Mac playing the movie: captures its sound, gives every Mac its part and plays them all at the same moment.
+final class SourceEngine: ObservableObject {
+    static let maxSpeakers = 4
+
+    /// A Mac on the room map.
+    struct Placed: Codable, Identifiable, Equatable {
+        var name: String
+        var place: Place
+        var volume = 1.0
+        var fullMix = false
+        /// Cancels a fixed timing difference found by "Measure sync".
+        var trimMs = 0.0
+        var id: String { name }
+    }
+
+    /// Everything about the room that is kept between launches.
+    struct Saved: Codable, Equatable {
+        var seat = Place(2.8, 3.0)
+        var source = Placed(name: Host.current().localizedName ?? "This Mac", place: Place(2.8, 1.2))
+        var speakers: [Placed] = []
+        var delayMs = 160.0
+    }
+
+    struct Status {
+        var stats: SpeakerStats?
+        var lastHeard = Date.distantPast
+        var connected: Bool { Date().timeIntervalSince(lastHeard) < 3 }
+    }
+
+    @Published var room: Saved {
+        didSet {
+            guard room != oldValue else { return }
+            if let data = try? JSONEncoder().encode(room) { UserDefaults.standard.set(data, forKey: Self.key) }
+            publish()
+        }
+    }
+    /// Macs on the network that are ready to be speakers.
+    @Published private(set) var found: [String: NWEndpoint] = [:]
+    @Published private(set) var status: [String: Status] = [:]
+    @Published private(set) var running = false
+    @Published var message: String?
+    @Published private(set) var level: Float = 0
+    /// The Mac being measured, if any.
+    @Published private(set) var measuring: String?
+    @Published private(set) var results: [String: SyncTest.Result] = [:]
+
+    var nearby: [String] { found.keys.filter { name in !room.speakers.contains { $0.name == name } }.sorted() }
+
+    func isConnected(_ name: String) -> Bool { status[name]?.connected == true }
+
+    /// In the room, but not on the network now.
+    func isOffline(_ name: String) -> Bool { !isConnected(name) && found[name] == nil }
+
+    /// A Mac's connection in a word, for the lists.
+    func state(of name: String) -> String {
+        if isConnected(name) { return "Connected" }
+        if isOffline(name) { return "Offline" }
+        return running ? "Connecting…" : "Ready"
+    }
+
+    // What the capture queue needs, copied under a lock so it never reads half-changed settings.
+    private struct Feed {
+        var link: SpeakerLink
+        var output: Room.Output
+        var trimNs: Int64
+    }
+    private enum Test: Equatable {
+        case none
+        case sync(String)
+        case identify(String?)
+    }
+    private struct Live {
+        var delayNs: Int64 = 160_000_000
+        var source = Mix(left: 1, right: 1, stereo: true)
+        var sourceDelayNs: Int64 = 0
+        var feeds: [Feed] = []
+        var test = Test.none
+        var peak: Float = 0
+    }
+    private let lock = Lock()
+    private var live = Live()
+
+    private var browser: NWBrowser?
+    private var links: [String: SpeakerLink] = [:]
+    private var retryAfter: [String: Date] = [:]
+    private let network = DispatchQueue(label: "network", qos: .userInteractive)
+    private let player = Player()
+    private var output: SpeakerOutput?
+    private var tap: SystemTap?
+    private var watcher: OutputWatcher?
+    private var timer: Timer?
+    private var activity: NSObjectProtocol?
+    private let microphone = MicrophoneRecorder()
+    private static let key = "room"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            room = saved
+        } else {
+            room = Saved()
+        }
+        publish()
+    }
+
+    // MARK: The room
+
+    /// What each Mac plays, for the map's labels: the source Mac first, then `room.speakers` in order.
+    var outputs: [Room.Output] {
+        Room(seat: room.seat).outputs(for: ([room.source] + room.speakers).map(speaker))
+    }
+
+    private func speaker(_ p: Placed) -> Room.Speaker {
+        Room.Speaker(place: p.place, volume: Float(p.volume), fullMix: p.fullMix)
+    }
+
+    /// Moves this Mac to the left, centre or right of the screen. A Mac already there takes this Mac's old place.
+    func moveThisMac(to role: Role) {
+        let across: Double
+        switch role {
+        case .left: across = -1.5
+        case .right: across = 1.5
+        default: across = 0
+        }
+        let old = room.source.place
+        let target = Place(min(max(room.seat.x + across, 0.5), 5.1), max(room.seat.y - (across == 0 ? 1.8 : 1.4), 0.6))
+        var changed = room
+        if let i = zip(room.speakers.indices, outputs.dropFirst()).first(where: { $0.1.role == role })?.0 {
+            changed.speakers[i].place = old
+        }
+        changed.source.place = target
+        room = changed
+    }
+
+    func add(_ name: String, at place: Place? = nil) {
+        guard !room.speakers.contains(where: { $0.name == name }) else { return }
+        guard room.speakers.count < Self.maxSpeakers else {
+            message = "MacSurround supports up to \(Self.maxSpeakers + 1) Macs."
+            return
+        }
+        // Left, right, centre, rear left, rear right around the default seat.
+        let spots = [Place(1.3, 1.6), Place(4.3, 1.6), Place(2.8, 1.2), Place(1.5, 3.9), Place(4.1, 3.9)]
+        let taken = [room.source.place] + room.speakers.map(\.place)
+        let free = spots.first { spot in !taken.contains { $0.distance(to: spot) < 0.8 } } ?? spots[0]
+        room.speakers.append(Placed(name: name, place: place ?? free))
+        connect()
+    }
+
+    func remove(_ name: String) {
+        room.speakers.removeAll { $0.name == name }
+        links[name] = nil
+        status[name] = nil
+        results[name] = nil
+        publish()
+    }
+
+    /// Hands the current settings to the capture queue.
+    private func publish() {
+        let outputs = self.outputs
+        var feeds: [Feed] = []
+        for (p, o) in zip(room.speakers, outputs.dropFirst()) {
+            if let link = links[p.name] { feeds.append(Feed(link: link, output: o, trimNs: Int64(p.trimMs * 1e6))) }
+        }
+        let delay = Int64(room.delayMs * 1e6)
+        lock.sync {
+            live.delayNs = delay
+            live.source = outputs[0].mix
+            live.sourceDelayNs = outputs[0].delayNs
+            live.feeds = feeds
+        }
+    }
+
+    // MARK: Connections
+
+    func browse() {
+        guard browser == nil else { return }
+        let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: udpParameters())
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            guard let self else { return }
+            var found: [String: NWEndpoint] = [:]
+            for r in results {
+                if case .service(let name, _, _, _) = r.endpoint { found[name] = r.endpoint }
+            }
+            self.found = found
+            self.connect()
+        }
+        browser.stateUpdateHandler = { [weak self] state in
+            if case .waiting(let error) = state {
+                self?.message = "Cannot look for Macs: \(error.localizedDescription). Check System Settings > Privacy & Security > Local Network."
+            }
+        }
+        browser.start(queue: .main)
+        self.browser = browser
+    }
+
+    /// Connects to every Mac on the map that is available and not connected yet.
+    private func connect() {
+        guard running else { return }
+        var changed = false
+        for p in room.speakers where links[p.name] == nil && Date() > retryAfter[p.name, default: .distantPast] {
+            guard let endpoint = found[p.name] else { continue }
+            let name = p.name
+            changed = true
+            status[name] = Status(stats: nil, lastHeard: .distantPast)
+            retryAfter[name] = Date().addingTimeInterval(5)
+            links[name] = SpeakerLink(name: name, endpoint: endpoint, queue: network, onStats: { [weak self] s in
+                guard let self, self.links[name] != nil else { return }
+                self.status[name] = Status(stats: s, lastHeard: Date())
+            }, onFailure: { [weak self] _ in
+                self?.links[name] = nil
+                self?.status[name] = nil
+                self?.publish()
+            })
+        }
+        if changed { publish() }
+    }
+
+    // MARK: Playing
+
+    func start() {
+        guard !running else { return }
+        message = nil
+        do {
+            try startAudio()
+        } catch {
+            stopAudio()
+            message = error.localizedDescription
+            return
+        }
+        running = true
+        retryAfter = [:]
+        connect()
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled, .latencyCritical], reason: "Playing sound on several Macs")
+        watcher = OutputWatcher { [weak self] in self?.restartAudio() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        watcher = nil
+        stopAudio()
+        links = [:]
+        status = [:]
+        running = false
+        publish()
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+        level = 0
+    }
+
+    private func restartAudio() {
+        guard running else { return }
+        stopAudio()
+        do {
+            try startAudio()
+        } catch {
+            stop()
+            message = error.localizedDescription
+        }
+    }
+
+    private func startAudio() throws {
+        player.reset()
+        let output = SpeakerOutput(player: player, toSourceTime: { $0 })
+        try output.start()
+        self.output = output
+
+        let tap = SystemTap()
+        self.tap = tap
+        let session = UInt32.random(in: 1...UInt32.max)
+        let player = self.player
+        let mixer = Mixer()
+        var blocker: Blocker?
+
+        try tap.start { [weak self, weak tap] samples, time in
+            guard let self, let tap else { return }
+            let blocks = blocker ?? Blocker(session: session, sampleRate: tap.sampleRate)
+            blocker = blocks
+            var peak: Float = 0
+            for s in samples { peak = max(peak, abs(s)) }
+            let live = self.lock.sync { () -> Live in
+                self.live.peak = max(self.live.peak, peak)
+                return self.live
+            }
+            let rate = blocks.sampleRate
+            let silence = [Int16](repeating: 0, count: framesPerBlock * 2)
+
+            blocks.push(samples, hostTime: time) { index, captured, slice in
+                func block(_ samples: [Int16], extra: Int64) -> AudioBlock {
+                    AudioBlock(session: session, index: index, playTime: captured + live.delayNs + extra,
+                               sampleRate: UInt32(rate), samples: samples)
+                }
+                switch live.test {
+                case .none:
+                    player.insert(block(mixer.apply(live.source, to: slice), extra: live.sourceDelayNs))
+                    for f in live.feeds {
+                        f.link.send(block(f.link.mixer.apply(f.output.mix, to: slice), extra: f.output.delayNs + f.trimNs))
+                    }
+                case .sync(let name):
+                    // Distance is left out here: the Macs are side by side while measuring.
+                    player.insert(block(SyncTest.block(index, .source, sampleRate: rate), extra: 0))
+                    for f in live.feeds {
+                        f.link.send(block(f.link.name == name ? SyncTest.block(index, .speaker, sampleRate: rate) : silence, extra: f.trimNs))
+                    }
+                case .identify(let name):
+                    let chirp = SyncTest.block(index, .source, sampleRate: rate)
+                    player.insert(block(name == nil ? chirp : silence, extra: live.sourceDelayNs))
+                    for f in live.feeds {
+                        f.link.send(block(f.link.name == name ? chirp : silence, extra: f.output.delayNs + f.trimNs))
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopAudio() {
+        tap?.stop()
+        tap = nil
+        output?.stop()
+        output = nil
+    }
+
+    private func tick() {
+        let peak = lock.sync { () -> Float in
+            defer { live.peak = 0 }
+            return live.peak
+        }
+        // Setting a published value redraws the window even if it is the same, so skip that in silence.
+        let decayed = max(peak, level * 0.8)
+        let next = decayed < 0.0001 ? 0 : decayed
+        if next != level { level = next }
+        // A speaker that went quiet may have restarted. Drop it, and connect again if it is back.
+        for (name, s) in status where links[name] != nil && !s.connected && Date() > retryAfter[name, default: .distantPast] {
+            links[name] = nil
+            status[name] = nil
+            publish()
+        }
+        connect()
+    }
+
+    // MARK: Tests
+
+    var testing: Bool { lock.sync { live.test != .none } }
+
+    /// Plays three chirps from one Mac, so you can hear which one it is. Nil means this Mac.
+    func identify(_ name: String?) {
+        guard running, !testing else { return }
+        lock.sync { live.test = .identify(name) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.lock.sync { self?.live.test = .none }
+        }
+    }
+
+    /// Plays chirps on this Mac and one speaker, records them with this Mac's microphone and compares arrival times.
+    func measure(_ name: String) {
+        guard running, !testing, status[name]?.connected == true else { return }
+        measuring = name
+        message = nil
+        results[name] = nil
+        lock.sync { live.test = .sync(name) }
+        microphone.record(seconds: 12) { [weak self] recording in
+            guard let self else { return }
+            self.lock.sync { self.live.test = .none }
+            switch recording {
+            case .failure(let error):
+                self.measuring = nil
+                self.message = error.localizedDescription
+            case .success(let (samples, rate)):
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = SyncTest.analyze(samples, sampleRate: rate)
+                    DispatchQueue.main.async {
+                        self.measuring = nil
+                        self.results[name] = result
+                        if result == nil {
+                            self.message = "Could not hear both Macs clearly. Put them side by side, turn both up to about half, and try again."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func applyCorrection(_ name: String) {
+        guard let result = results[name], result.isSteady,
+              let i = room.speakers.firstIndex(where: { $0.name == name }) else { return }
+        room.speakers[i].trimMs -= result.offsetMs
+        results[name] = nil
+    }
+}
