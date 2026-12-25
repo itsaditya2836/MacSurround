@@ -182,7 +182,7 @@ struct RoomMap: View {
 
     private var seatIcon: some View {
         VStack(spacing: 2) {
-            Image(systemName: "sofa").font(.system(size: 28, weight: .light)).frame(height: 32)
+            Image(systemName: "person.fill").font(.system(size: 28)).frame(height: 32)
             Text("You").fontWeight(.medium)
         }
         .padding(6)
