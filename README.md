@@ -92,3 +92,7 @@ You need Xcode 26 or later. Open the project in Xcode and click **Run**, or use 
 ## How it works
 
 The playing Mac captures its own sound and holds it back for a moment. It works out each speaker's part from its place on the map and sends it over Wi-Fi in small pieces, each marked with the moment it must be heard. The Macs keep comparing their clocks, so every speaker plays the same piece at the same time. Speakers that are farther away play slightly earlier, so all the sound reaches you together.
+
+## License
+
+Free to use, change and share under the [MIT License](LICENSE).
