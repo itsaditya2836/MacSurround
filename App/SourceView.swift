@@ -9,9 +9,16 @@ struct SourceView: View {
     var body: some View {
         RoomMap(engine: engine, selected: $selected)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-            .inspector(isPresented: .constant(true)) {
+            // Part of the content, not an inspector: the toolbar centres the switch beside an inspector, so the switch
+            // would jump whenever the panel came or went.
+            .safeAreaInset(edge: .trailing, spacing: 0) {
                 RoomPanel(engine: engine, selected: $selected)
-                    .inspectorColumnWidth(min: 290, ideal: 312, max: 360)
+                    .frame(width: 312)
+                    .background {
+                        Rectangle().fill(.regularMaterial)
+                            .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
+                            .ignoresSafeArea()
+                    }
             }
     }
 
