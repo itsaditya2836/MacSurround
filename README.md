@@ -7,8 +7,11 @@
 <p align="center">Turns the Macs and speakers you already have into surround sound for a movie playing on one Mac.</p>
 
 <p align="center">
-  <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg"><b>Download for Mac</b></a><br>
-  <sub>macOS 15 or later. The first launch needs <a href="#install-on-a-mac">an extra step</a>.</sub>
+  <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg"><b>Download for Mac</b></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround-Setup.exe"><b>Download for Windows (beta)</b></a><br>
+  <sub>Mac: macOS 15 or later. The first launch needs <a href="#install-on-a-mac">an extra step</a>.</sub><br>
+  <sub>Windows: Windows 11, or 64-bit Windows 10 version 2004 or later. Not yet tried on a real Windows PC.</sub>
 </p>
 
 <picture>
@@ -20,9 +23,9 @@
 
 ## What you need
 
-- Macs with macOS 15 Sequoia or later, with Apple silicon or Intel.
+- Macs with macOS 15 Sequoia or later, with Apple silicon or Intel. A Windows PC can join with the beta.
 - All of them on the same Wi-Fi network.
-- The app on the Mac that plays the movie, and on every Mac used as a speaker.
+- The app on the computer that plays the movie, and on every one used as a speaker.
 
 One Mac is enough if you add a Bluetooth or wired speaker to it.
 
@@ -37,6 +40,8 @@ One Mac is enough if you add a Bluetooth or wired speaker to it.
 - **Bass control:** send the deep sound to the speaker that handles it best.
 - **PIN pairing:** a Mac plays sound only from Macs you have paired with it.
 - **Menu bar controls:** change the volumes or stop without opening the window.
+
+The Windows beta does most of this too. [What it lacks](#windows-beta) is listed below.
 
 <p align="center">
   <picture>
@@ -54,7 +59,7 @@ One Mac is enough if you add a Bluetooth or wired speaker to it.
 ## Download
 
 - **Mac:** [MacSurround.dmg](https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround.dmg), always the newest version.
-- **Windows:** a version is in development.
+- **Windows (beta):** [MacSurround-Setup.exe](https://github.com/itsaditya2836/MacSurround/releases/latest/download/MacSurround-Setup.exe), always the newest version. Read [what to expect](#windows-beta) first.
 
 ## Install on a Mac
 
@@ -64,6 +69,12 @@ One Mac is enough if you add a Bluetooth or wired speaker to it.
 4. Allow what macOS asks for: finding devices on your network, and recording this Mac's sound so it can be sent to the others.
 
 Steps 2 and 3 are needed once for each new version, on each Mac.
+
+## Install on Windows
+
+1. Open the downloaded `MacSurround-Setup.exe`.
+2. Windows may warn you, because the installer is not signed. Click **More info**, then **Run anyway**.
+3. Click **Yes**, then **Install**.
 
 ## Use it
 
@@ -84,9 +95,15 @@ The [guide](docs/guide.md) has the details.
 - It has not been tested on macOS 15 or on a real Intel Mac.
 - AirPlay speakers cannot be used, because they play about two seconds late.
 
+### Windows beta
+
+- It has not been tried on a real Windows PC yet. Start with **Use as speaker**, and play from a Mac to the PC.
+- **Play from this PC** is untested.
+- It does not have **Plays through**, extra speakers on the map or the **Timing** slider.
+
 ## Build it yourself
 
-You need Xcode 26 or later. Open the project in Xcode and click **Run**, or use Terminal in the project folder:
+This repository has the Mac app. You need Xcode 26 or later. Open the project in Xcode and click **Run**, or use Terminal in the project folder:
 
 | Command | What it does |
 | --- | --- |
