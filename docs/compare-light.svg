@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 400" width="840" height="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>On the left only one Mac plays. On the right the other Macs and a speaker around the listener play too.</title>
+
+<rect x="0" width="410" height="400" rx="22" fill="#f1f2f4"/><rect x="140" y="26" width="130" height="7" rx="3.5" fill="#121316"/>
+<text x="205" y="376" text-anchor="middle" font-size="25" font-weight="600" fill="#121316">Now</text>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M231.3 145.6A67.0 67.0 0 0 1 178.7 145.6"/><path opacity="0.62" d="M230.8 130.3A53.0 53.0 0 0 1 179.2 130.3"/></g>
+<g transform="translate(167.6 56.7) scale(0.78)" fill="#2463c4"><rect x="14" y="6" width="68" height="48" rx="6"/><rect x="2" y="58" width="92" height="8" rx="4"/></g>
+<g transform="translate(34.6 80.7) scale(0.78)" fill="#b4b7bf"><rect x="8" width="80" height="52" rx="6"/><path d="M41 52h14l3 12H38z"/><rect x="28" y="62" width="40" height="5" rx="2.5"/></g>
+<g transform="translate(300.6 84.7) scale(0.78)" fill="#b4b7bf"><rect x="16" y="20" width="64" height="28" rx="8"/><rect x="26" y="48" width="44" height="5" rx="2.5"/><circle cx="69" cy="34" r="2.6" fill="#f1f2f4"/></g>
+<g transform="translate(38.6 262.7) scale(0.78)" fill="#b4b7bf"><rect x="14" y="6" width="68" height="48" rx="6"/><rect x="2" y="58" width="92" height="8" rx="4"/></g>
+<g transform="translate(296.6 260.7) scale(0.78)" fill="#b4b7bf"><rect x="25" width="46" height="67" rx="9"/><circle cx="48" cy="17" r="5" fill="#f1f2f4"/><circle cx="48" cy="42" r="13" fill="#f1f2f4"/><circle cx="48" cy="42" r="5"/></g>
+<g transform="translate(175.2 184.3) scale(0.62)" fill="#121316"><circle cx="48" cy="20" r="13"/><path d="M22 59c0-15 11-21 26-21s26 6 26 21z"/></g>
+<rect x="430" width="410" height="400" rx="22" fill="#f1f2f4"/><rect x="570" y="26" width="130" height="7" rx="3.5" fill="#121316"/>
+<text x="635" y="376" text-anchor="middle" font-size="25" font-weight="600" fill="#121316">With MacSurround</text>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M661.3 145.6A67.0 67.0 0 0 1 608.7 145.6"/><path opacity="0.62" d="M660.8 130.3A53.0 53.0 0 0 1 609.2 130.3"/></g>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M604.5 149.6A110.6 110.6 0 0 1 573.0 192.8"/><path opacity="0.62" d="M592.7 141.2A96.6 96.6 0 0 1 561.3 184.3"/><path opacity="0.34" d="M580.8 132.7A82.6 82.6 0 0 1 549.6 175.5"/><path opacity="0.2" d="M568.7 124.1A68.6 68.6 0 0 1 537.7 166.6"/><path opacity="0.14" d="M556.1 115.4A54.6 54.6 0 0 1 525.6 157.3"/></g>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M697.3 194.0A108.3 108.3 0 0 1 666.7 150.2"/><path opacity="0.62" d="M709.1 185.7A94.3 94.3 0 0 1 678.6 142.0"/><path opacity="0.34" d="M721.1 177.1A80.3 80.3 0 0 1 690.7 133.7"/><path opacity="0.2" d="M733.2 168.4A66.3 66.3 0 0 1 703.1 125.4"/><path opacity="0.14" d="M745.5 159.2A52.3 52.3 0 0 1 715.9 116.9"/></g>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M572.2 214.4A100.5 100.5 0 0 1 601.6 259.0"/><path opacity="0.62" d="M560.1 222.5A86.5 86.5 0 0 1 589.3 266.9"/><path opacity="0.34" d="M547.9 230.8A72.5 72.5 0 0 1 576.9 274.9"/><path opacity="0.2" d="M535.4 239.4A58.5 58.5 0 0 1 564.1 282.9"/><path opacity="0.14" d="M524.9 249.7A44.5 44.5 0 0 1 550.5 288.5"/></g>
+<g fill="none" stroke="#2463c4" stroke-width="5" stroke-linecap="round"><path opacity="1" d="M669.0 258.6A99.4 99.4 0 0 1 697.9 213.8"/><path opacity="0.62" d="M681.4 266.4A85.4 85.4 0 0 1 710.1 221.8"/><path opacity="0.34" d="M693.9 274.3A71.4 71.4 0 0 1 722.5 229.9"/><path opacity="0.2" d="M706.9 282.2A57.4 57.4 0 0 1 735.1 238.4"/><path opacity="0.14" d="M720.6 287.1A43.4 43.4 0 0 1 745.2 248.9"/></g>
+<g transform="translate(597.6 56.7) scale(0.78)" fill="#2463c4"><rect x="14" y="6" width="68" height="48" rx="6"/><rect x="2" y="58" width="92" height="8" rx="4"/></g>
+<g transform="translate(464.6 80.7) scale(0.78)" fill="#121316"><rect x="8" width="80" height="52" rx="6"/><path d="M41 52h14l3 12H38z"/><rect x="28" y="62" width="40" height="5" rx="2.5"/></g>
+<g transform="translate(730.6 84.7) scale(0.78)" fill="#121316"><rect x="16" y="20" width="64" height="28" rx="8"/><rect x="26" y="48" width="44" height="5" rx="2.5"/><circle cx="69" cy="34" r="2.6" fill="#f1f2f4"/></g>
+<g transform="translate(468.6 262.7) scale(0.78)" fill="#121316"><rect x="14" y="6" width="68" height="48" rx="6"/><rect x="2" y="58" width="92" height="8" rx="4"/></g>
+<g transform="translate(726.6 260.7) scale(0.78)" fill="#121316"><rect x="25" width="46" height="67" rx="9"/><circle cx="48" cy="17" r="5" fill="#f1f2f4"/><circle cx="48" cy="42" r="13" fill="#f1f2f4"/><circle cx="48" cy="42" r="5"/></g>
+<g transform="translate(605.2 184.3) scale(0.62)" fill="#121316"><circle cx="48" cy="20" r="13"/><path d="M22 59c0-15 11-21 26-21s26 6 26 21z"/></g>
+</svg>
